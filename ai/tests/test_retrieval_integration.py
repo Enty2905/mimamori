@@ -32,6 +32,16 @@ def test_real_retrieval_and_frozen_evaluation(tmp_path):
         assert report["answerable_count"] == 10 and report["unanswerable_count"] == 4
         # Deliberately modest engineering smoke floor, not a clinical quality claim.
         assert report["hit_at_k"] >= 0.6
+        for language, question, section in [
+            ("vi", "Mất mạng thì tôi có xác nhận uống thuốc được không?", "Khi mất kết nối"),
+            (
+                "ja",
+                "インターネットにつながらない時も、薬を飲んだことを記録できますか？",
+                "接続がないとき",
+            ),
+        ]:
+            result = service.retrieve(RetrievalRequest(query=question, language=language))
+            assert any(section in chunk.section for chunk in result.chunks)
         for language, query in [
             ("ja", "通知が出ると服薬済みになりますか？"),
             ("vi", "Thông báo xuất hiện có nghĩa là đã uống thuốc chưa?"),

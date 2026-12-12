@@ -11,9 +11,14 @@ import {
   ScrollView,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/CareUI';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
 import { useAccessibilityStore } from '../../core/accessibility/useAccessibilityStore';
 import { submitCheckin } from '../checkin/api';
+import { VoiceCheckin } from '../checkin/VoiceCheckin';
+import type { Answers } from '../checkin/voiceDraft';
 import { CheckIn } from '../../core/api/contracts';
 
 interface CheckInOption {
@@ -269,6 +274,7 @@ interface Props {
 }
 
 export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
+  const { t } = useTranslation();
   const tr=useOriginalLabels();
   const colors=useColors();
   const styles=buildStyles(colors);
@@ -285,6 +291,8 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
   const [appetite, setAppetite] = useState('NORMAL');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
+  const submission = useRef(false);
   const [completedResult, setCompletedResult] = useState<CheckIn | null>(null);
 
   const totalSteps = 4;
@@ -336,14 +344,13 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (answers: Answers = {mood, physicalHealth, sleepQuality, appetite}) => {
+    if (submission.current) return;
+    submission.current = true;
     try {
       setSubmitting(true);
       const res = await submitCheckin({
-          mood,
-          physicalHealth,
-          sleepQuality,
-          appetite,
+          ...answers,
           notes: notes.trim() || undefined,
         });
 
@@ -353,6 +360,7 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
     } catch (err: unknown) {
       Alert.alert(tr("Lỗi gửi điểm danh"), (err instanceof Error ? err.message : '') || 'Không thể gửi điểm danh lúc này.');
     } finally {
+      submission.current = false;
       setSubmitting(false);
     }
   };
@@ -426,6 +434,7 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
           </View>
         ) : null}
 
+        <Button title={t('heartRateTitle')} variant="secondary" onPress={() => router.push('/heart-rate')} />
         {/* Primary Action Button: Về trang chủ */}
         <TouchableOpacity
           style={styles.screen7DoneBtn}
@@ -440,6 +449,8 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
     );
   }
 
+  if (voiceMode) return <VoiceCheckin questions={QUESTIONS} onBack={() => setVoiceMode(false)}
+    submitting={submitting} onSubmit={handleSubmit} />;
   const selectedValue = getSelectedValue();
 
   return (
@@ -468,6 +479,9 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
           />
         </View>
       </View>
+
+      {currentStep === 1 && <Button title={t('heartRateTitle')} variant="secondary" onPress={() => router.push('/heart-rate')} />}
+      {currentStep === 1 && <Button title={t('voiceCheckin')} onPress={() => setVoiceMode(true)} />}
 
       {/* Options List with Dynamic Custom-Colored Icons & Matching Borders */}
       <View style={styles.optionsList}>

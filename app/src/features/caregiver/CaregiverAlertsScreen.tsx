@@ -16,6 +16,7 @@ import {CareAlert} from '../../core/api/contracts';
 import {useQuery} from '@tanstack/react-query';
 import {useAuthStore} from '../../core/auth/useAuthStore';
 import {Notice,Button} from '../../components/CareUI';
+import { CallActions } from './CallActions';
 
 export const CaregiverAlertsScreen: React.FC = () => {
   const tr=useOriginalLabels();
@@ -23,7 +24,7 @@ export const CaregiverAlertsScreen: React.FC = () => {
   const styles=buildStyles(colors);
 
   const owner=useAuthStore(state=>state.userId);
-  const query=useQuery({queryKey:['alerts',owner],enabled:!!owner,queryFn:careApi.alerts});
+  const query=useQuery({queryKey:['alerts',owner],enabled:!!owner,queryFn:careApi.alerts,refetchInterval:4000});
   const alerts=query.data ?? [];
   const loading=query.isPending;
   const fetchAlerts=()=>query.refetch();
@@ -116,7 +117,8 @@ export const CaregiverAlertsScreen: React.FC = () => {
                   <Text style={styles.alertTitle}>{item.title || item.alertType}</Text>
                   <Text style={styles.alertDesc}>{item.description}</Text>
 
-                  {!item.isResolved ? (
+                  <CallActions alert={item} owner={owner} />
+                  {!item.isResolved && !item.callStatus ? (
                     <TouchableOpacity
                       style={styles.resolveBtn}
                       onPress={() => handleResolve(item.id)}
@@ -132,12 +134,12 @@ export const CaregiverAlertsScreen: React.FC = () => {
                         </View>
                       )}
                     </TouchableOpacity>
-                  ) : (
+                  ) : item.isResolved && !item.callStatus ? (
                     <View style={styles.resolvedBadge}>
                       <Feather name="check" size={12} color={colors.successText} style={{ marginRight: 4 }} />
                       <Text style={styles.resolvedText}>{tr("Đã xử lý xong")}</Text>
                     </View>
-                  )}
+                  ) : null}
                 </View>
               );
             })

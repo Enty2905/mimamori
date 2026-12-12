@@ -54,6 +54,7 @@ class RemediationIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired com.mimamori.medication.repository.MedicationLogRepository doses;
     @Autowired com.mimamori.medication.reminder.ReminderService reminders;
+    @Autowired com.mimamori.agent.service.CareAgentService careAgent;
     @Autowired org.quartz.Scheduler scheduler;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired com.mimamori.notification.service.PushDispatcher dispatcher;
@@ -186,6 +187,48 @@ class RemediationIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("elderlyId", elder.getId(), "name", "Synthetic medication", "dosage", "synthetic unit", "startDate", start.toString(), "reminderTimes", java.util.List.of("23:59:00"), "timeZone", "Asia/Ho_Chi_Minh"))))
                 .andExpect(status().isOk()).andReturn();
         return data(result.getResponse().getContentAsString());
+    }
+
+    @Test
+    void missingCheckInStartsAtSixInTheEldersTimeZoneAndDoesNotRepeat() {
+        // Select offsets where the same instant is 17:30 and 18:30 respectively.
+        var utc = java.time.OffsetTime.now(java.time.ZoneOffset.UTC);
+        int minutes = 17 * 60 + 30 - (utc.getHour() * 60 + utc.getMinute());
+        minutes = Math.floorMod(minutes + 720, 1440) - 720;
+        elder.setTimeZone(java.time.ZoneOffset.ofTotalSeconds(minutes * 60).getId());
+        users.saveAndFlush(elder);
+        careAgent.evaluateElderly(elder.getId());
+        assertTrue(alerts.findByElderlyIdOrderByCreatedAtDesc(elder.getId()).isEmpty());
+
+        elder.setTimeZone(java.time.ZoneOffset.ofTotalSeconds((minutes + 60) * 60).getId());
+        users.saveAndFlush(elder);
+        careAgent.evaluateElderly(elder.getId());
+        careAgent.evaluateElderly(elder.getId());
+        var active = alerts.findByElderlyIdOrderByCreatedAtDesc(elder.getId());
+        assertEquals(1, active.size());
+        assertEquals(AlertType.MISSED_CHECKIN, active.getFirst().getAlertType());
+        assertEquals(caregiver.getId(), active.getFirst().getCaregiver().getId());
+    }
+
+    @Test
+    void overdueDoseFromPreviousDayAlertsLinkedFamilyOnlyOnce() throws Exception {
+        var zone = java.time.ZoneId.of(elder.getTimeZone());
+        var today = java.time.LocalDate.now(zone);
+        var med = medication(caregiverToken, today.plusDays(1));
+        var dose = doses.findByMedicationId(med.path("id").asLong()).getFirst();
+        var lateEvening = today.minusDays(2).atTime(23, 45);
+        dose.setScheduledAt(lateEvening.atZone(zone).toInstant());
+        dose.setScheduledTime(lateEvening);
+        doses.saveAndFlush(dose);
+
+        careAgent.evaluateElderly(elder.getId());
+        careAgent.evaluateElderly(elder.getId());
+        assertEquals(com.mimamori.medication.entity.MedicationStatus.MISSED,
+                doses.findById(dose.getId()).orElseThrow().getStatus());
+        var sent = alerts.findByElderlyIdOrderByCreatedAtDesc(elder.getId()).stream()
+                .filter(alert -> alert.getAlertType() == AlertType.MISSED_MEDICATION).toList();
+        assertEquals(1, sent.size());
+        assertEquals(caregiver.getId(), sent.getFirst().getCaregiver().getId());
     }
 
     @Test
@@ -329,10 +372,76 @@ class RemediationIntegrationTest {
     }
 
     @Test
+    void familyCallIsAssignedOnceAndOutcomeIsSharedAcrossRecipients() throws Exception {
+        var sibling = user(UserRole.CAREGIVER);
+        links.save(new FamilyRelationship(sibling, elder, "FAMILY", RelationshipStatus.ACCEPTED));
+        String siblingToken = jwt.generateToken(sibling.getId(), sibling.getUsername(), "CAREGIVER");
+        mvc.perform(post("/api/emergencies").header("Authorization", "Bearer " + elderToken)
+                .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("requestId", UUID.randomUUID()))))
+                .andExpect(status().isOk());
+        var copies = alerts.findByElderlyIdOrderByCreatedAtDesc(elder.getId()).stream()
+                .filter(alert -> alert.getAlertType() == AlertType.EMERGENCY).toList();
+        long first = copies.stream().filter(a -> a.getCaregiver().getId().equals(caregiver.getId())).findFirst().orElseThrow().getId();
+        long second = copies.stream().filter(a -> a.getCaregiver().getId().equals(sibling.getId())).findFirst().orElseThrow().getId();
+        assertEquals(403, call(first, outsiderToken, "CALLING"));
+        assertEquals(403, call(first, elderToken, "CALLING"));
+
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var threads = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var a = threads.submit(() -> { start.await(); return call(first, caregiverToken, "CALLING"); });
+            var b = threads.submit(() -> { start.await(); return call(second, siblingToken, "CALLING"); });
+            start.countDown();
+            int aStatus = a.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            int bStatus = b.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(java.util.Set.of(200, 409), java.util.Set.of(aStatus, bStatus));
+            String winner = aStatus == 200 ? caregiverToken : siblingToken;
+            String next = aStatus == 200 ? siblingToken : caregiverToken;
+            long claimed = aStatus == 200 ? first : second;
+            long other = aStatus == 200 ? second : first;
+            assertEquals(409, call(other, next, "REACHED"));
+            assertEquals(200, call(claimed, winner, "UNREACHED"));
+            assertEquals(200, call(other, next, "CALLING"));
+            assertEquals(200, call(other, next, "REACHED"));
+            assertEquals(200, call(other, next, "REACHED"));
+        }
+        for (var copy : copies) {
+            var updated = alerts.findById(copy.getId()).orElseThrow();
+            assertEquals(com.mimamori.notification.entity.CareAlert.CallStatus.REACHED, updated.getCallStatus());
+            assertTrue(updated.getIsResolved());
+            assertEquals(alerts.findById(first).orElseThrow().getCallOwner().getId(), updated.getCallOwner().getId());
+        }
+    }
+
+    private int call(long id, String token, String status) throws Exception {
+        return mvc.perform(put("/api/alerts/" + id + "/call").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("status", status))))
+                .andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    void weeklyCheckinsShowOnlyActualReportsWithinSevenDates() throws Exception {
+        var today = java.time.LocalDate.now(java.time.ZoneId.of(elder.getTimeZone()));
+        for (int daysAgo : new int[]{7, 6, 2, 0}) {
+            jdbc.update("INSERT INTO daily_checkins (elderly_id, checkin_date, mood, physical_health, sleep_quality, appetite) VALUES (?, ?, 'NORMAL', 'NORMAL', ?, 'NORMAL')",
+                    elder.getId(), today.minusDays(daysAgo), daysAgo == 0 ? "GOOD" : "POOR");
+        }
+        String path = "/api/dashboard/overview?elderlyId=" + elder.getId();
+        mvc.perform(get(path).header("Authorization", "Bearer " + outsiderToken)).andExpect(status().isForbidden());
+        var result = mvc.perform(get(path).header("Authorization", "Bearer " + caregiverToken))
+                .andExpect(status().isOk()).andReturn();
+        var week = data(result.getResponse().getContentAsString()).path("weeklyCheckins");
+        assertEquals(3, week.path("daysReported").asInt());
+        assertEquals(1, week.path("topics").size());
+        assertEquals("sleep", week.at("/topics/0/field").asText());
+        assertEquals(today.minusDays(6).toString(), week.at("/topics/0/dates/0").asText());
+        assertEquals(today.minusDays(2).toString(), week.at("/topics/0/dates/1").asText());
+    }
+
+    @Test
     void publicApiContractContainsMobileBoundaries() throws Exception {
         var response=mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var contract=json.readTree(response);
-        for(String path:java.util.List.of("/api/auth/refresh","/api/emergencies","/api/reminders/upcoming","/api/conversations/{id}/messages/stream","/api/devices/{id}/mirrors"))assertTrue(contract.path("paths").has(path),path);
+        for(String path:java.util.List.of("/api/auth/refresh","/api/emergencies","/api/reminders/upcoming","/api/conversations/{id}/messages/stream","/api/devices/{id}/mirrors","/api/alerts/{id}/call"))assertTrue(contract.path("paths").has(path),path);
         assertTrue(contract.path("components").path("schemas").path("MedicationLogDto").path("properties").has("occurrenceId"));
         String output=System.getenv("OPENAPI_EXPORT_PATH");
         if(output!=null){var destination=java.nio.file.Path.of(output);java.nio.file.Files.createDirectories(destination.getParent());java.nio.file.Files.writeString(destination,json.writerWithDefaultPrettyPrinter().writeValueAsString(contract)+"\n");}

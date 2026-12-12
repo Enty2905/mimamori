@@ -24,6 +24,10 @@ export const overviewSchema = z
   .object({
     elderly: userSchema.nullish(),
     careStatus: z.string(),
+    weeklyCheckins: z.object({
+      fromDate: z.string(), toDate: z.string(), daysReported: z.number(),
+      topics: z.array(z.object({field: z.enum(["sleep", "appetite", "mood"]), dates: z.array(z.string())})),
+    }).nullish(),
     medicationAdherence: z.number().nullish(),
     todayCheckIn: checkinSchema.nullish(),
     todayMedications: z.array(doseSchema).nullish(),
@@ -93,6 +97,8 @@ export const careApi = {
   overview: (id?: number) =>
     requestData("/api/dashboard/overview" + target(id), overviewSchema),
   alerts: () => requestData("/api/alerts", z.array(alertSchema)),
+  coordinateCall: (id: number, status: "CALLING" | "REACHED" | "UNREACHED") =>
+    requestData(`/api/alerts/${id}/call`, alertSchema, { method: "PUT", body: JSON.stringify({status}) }),
   resolve: (id: number) =>
     requestData(`/api/alerts/${id}/resolve`, alertSchema, { method: "PUT" }),
   todayCheckin: () =>

@@ -17,6 +17,9 @@ public class DashboardOverviewDto {
     private List<CareAlertDto> activeAlerts;
     private DailySummaryDto recentSummary;
     private DailyRoutineOverviewDto todayRoutine;
+    private WeeklyCheckins weeklyCheckins;
+    public WeeklyCheckins getWeeklyCheckins() { return weeklyCheckins; }
+    public void setWeeklyCheckins(WeeklyCheckins value) { weeklyCheckins = value; }
 
     public UserDto getElderly() { return elderly; }
     public void setElderly(UserDto elderly) { this.elderly = elderly; }

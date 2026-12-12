@@ -12,6 +12,8 @@ import {
   Image,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
 import { useSession } from '../../core/auth/useSession';
 import { useAccessibilityStore } from '../../core/accessibility/useAccessibilityStore';
@@ -29,6 +31,7 @@ interface Props {
 
 export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
   const tr=useOriginalLabels();
+  const { t } = useTranslation();
   const colors=useColors();
   const styles=buildStyles(colors);
 
@@ -86,6 +89,9 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
       {doses.isError && <View style={styles.sectionWrap}><Notice tone="danger" text={tr("Không thể tải lịch thuốc. Vui lòng thử lại.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></View>}
       {doses.data?.stale && <Notice tone="warning" text={tr("Đang xem lịch đã lưu. Chưa đồng bộ với máy chủ.")} />}
       {checkin.isError && <Notice tone="warning" text={tr("Chưa tải được điểm danh hôm nay.")} />}
+      <View style={styles.sectionWrap}>
+        <Button title={t("stepsTitle")} onPress={() => router.push("/steps")} variant="secondary" />
+      </View>
       {loading ? (
         <View style={styles.centerLoading}>
           <ActivityIndicator size="large" color={colors.primary} />

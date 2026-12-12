@@ -19,6 +19,7 @@ import {useQuery} from '@tanstack/react-query';
 import {useSelectedElderly} from './queries';
 import {doseTime} from '../../core/config/time';
 import {Notice,Button} from '../../components/CareUI';
+import { WeeklyCheckinsCard } from './WeeklyCheckinsCard';
 
 interface Props {
   onNavigateTab: (tab: 'dashboard' | 'alerts' | 'family' | 'medication') => void;
@@ -196,6 +197,9 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
           </View>
 
           {/* Today's Detailed Medication Schedule (Synchronized) */}
+          {data?.weeklyCheckins && <View style={styles.sectionCard}>
+            <WeeklyCheckinsCard key={selectedElderlyId} week={data.weeklyCheckins} />
+          </View>}
           <View style={styles.sectionCard}>
             <View style={styles.sectionHeaderRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>

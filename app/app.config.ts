@@ -11,8 +11,21 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "mimamori",
   userInterfaceStyle: "light",
   icon: "./assets/images/icon.png",
+  locales: {
+    vi: { ios: {
+      NSMotionUsageDescription: "Mimamori dùng cảm biến chuyển động để đếm bước khi cụ đi bộ.",
+      NSMicrophoneUsageDescription: "Mimamori dùng mic khi cụ chọn điểm danh bằng giọng nói.",
+      NSSpeechRecognitionUsageDescription: "Mimamori chuyển lời nói thành câu trả lời để cụ kiểm tra trước khi gửi.",
+    } },
+    ja: { ios: {
+      NSMotionUsageDescription: "Mimamoriは、歩数を数えるために端末のモーションセンサーを使用します。",
+      NSMicrophoneUsageDescription: "音声で体調を記録するときにマイクを使用します。",
+      NSSpeechRecognitionUsageDescription: "話した内容を確認できるように、音声を回答に変換します。",
+    } },
+  },
   ios: {
     bundleIdentifier: "com.mimamori.app",
+    infoPlist: { CFBundleAllowMixedLocalizations: true },
     icon: "./assets/expo.icon",
     supportsTablet: true,
     googleServicesFile: existsSync("./GoogleService-Info.plist")
@@ -29,6 +42,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "POST_NOTIFICATIONS",
       "SCHEDULE_EXACT_ALARM",
       "RECEIVE_BOOT_COMPLETED",
+      "ACTIVITY_RECOGNITION",
     ],
     adaptiveIcon: {
       backgroundColor: "#F8F5EF",
@@ -42,10 +56,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "./plugins/with-short-cmake-paths.cjs",
     "expo-router",
     "expo-dev-client",
+    ["expo-speech-recognition", {
+      microphonePermission: "Mimamori uses the microphone when you choose to speak your check-in.",
+      speechRecognitionPermission: "Mimamori turns your spoken check-in into answers for you to review.",
+    }],
+    "expo-asset",
     "expo-font",
     "expo-secure-store",
     "expo-sqlite",
     "expo-status-bar",
+    ["expo-sensors", {
+      motionPermission: "Mimamori uses motion data to count your steps while you walk.",
+    }],
     ["expo-build-properties", {
       ios: { useFrameworks: "static" },
       android: { usesCleartextTraffic: process.env.MIMAMORI_LOCAL_BUILD === '1' },

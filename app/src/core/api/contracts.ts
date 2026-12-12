@@ -39,6 +39,13 @@ export const familySchema = z.object({
   status: z.string(),
 });
 export const alertSchema = z.object({
+  elderlyName: z.string().nullish(),
+  elderlyPhone: z.string().nullish(),
+  callOwnerId: z.number().nullish(),
+  callOwnerName: z.string().nullish(),
+  callStatus: z.enum(["CALLING", "REACHED", "UNREACHED"]).nullish(),
+  callUpdatedAt: z.string().nullish(),
+  callAvailable: z.boolean().optional(),
   id: z.number(),
   elderlyId: z.number(),
   alertType: z.string(),

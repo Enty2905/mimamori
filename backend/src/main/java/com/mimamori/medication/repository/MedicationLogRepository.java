@@ -21,6 +21,10 @@ public interface MedicationLogRepository extends JpaRepository<MedicationLog, Lo
     @Query("SELECT l FROM MedicationLog l WHERE l.occurrenceId=:id")
     Optional<MedicationLog> findLockedByOccurrenceId(@Param("id") String id);
     Optional<MedicationLog> findByOccurrenceId(String id);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM MedicationLog l WHERE l.elderly.id = :elderlyId AND l.canceled = false " +
+            "AND l.status = 'PENDING' AND l.scheduledAt < :cutoff ORDER BY l.scheduledAt, l.id")
+    List<MedicationLog> findOverdueForUpdate(@Param("elderlyId") Long elderlyId, @Param("cutoff") java.time.Instant cutoff);
     List<MedicationLog> findByMedicationId(Long medicationId);
     List<MedicationLog> findByElderlyIdAndScheduledAtBetweenOrderByScheduledAt(Long userId, java.time.Instant start, java.time.Instant end);
 

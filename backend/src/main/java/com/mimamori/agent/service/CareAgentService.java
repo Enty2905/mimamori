@@ -18,8 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
+import java.time.ZonedDateTime;
 import java.util.List;
 
 @Service
@@ -68,40 +67,25 @@ public class CareAgentService {
         if (elderly == null) return "NORMAL";
 
         java.time.ZoneId zone = java.time.ZoneId.of(elderly.getTimeZone());
-        LocalDate today = LocalDate.now(zone);
-        LocalDateTime now = LocalDateTime.now(zone);
+        ZonedDateTime now = ZonedDateTime.now(zone);
+        LocalDate today = now.toLocalDate();
 
         for(var med:medications.findByElderlyIdAndIsActiveTrue(elderlyId))reminders.materialize(med.getId());
 
         // 1. OBSERVE & ANALYZE: Missed Medications
-        LocalDateTime startOfDay = today.atStartOfDay();
+        // A late-evening dose can first become overdue on the next calendar day.
+        for (MedicationLog log : logRepository.findOverdueForUpdate(elderlyId, now.toInstant().minusSeconds(3600))) {
+            log.setStatus(MedicationStatus.MISSED);
+            alertService.createAlert(elderlyId, AlertType.MISSED_MEDICATION, AlertSeverity.HIGH,
+                    String.format("Bác %s chưa xác nhận uống thuốc '%s' lịch %s.",
+                            elderly.getFullName(), log.getMedication().getName(), log.getScheduledTime()),
+                    "MISSED_DOSE:" + log.getId());
+        }
         List<MedicationLog> todayLogs = logRepository.findByElderlyIdAndScheduledAtBetweenOrderByScheduledAt(
                 elderlyId, today.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1)).stream().filter(log -> !log.isCanceled()).toList();
 
-        int missedCount = 0;
-        int takenCount = 0;
-        for (MedicationLog candidate : todayLogs) {
-            MedicationLog log = logRepository.findLockedById(candidate.getId()).orElseThrow();
-            if (log.getStatus() == MedicationStatus.MISSED) {
-                missedCount++;
-            } else if (log.getStatus() == MedicationStatus.TAKEN) {
-                takenCount++;
-            } else if (log.getStatus() == MedicationStatus.PENDING && log.getScheduledAt().plusSeconds(3600).isBefore(java.time.Instant.now())) {
-                // If more than 1 hour overdue, mark as MISSED and generate alert
-                log.setStatus(MedicationStatus.MISSED);
-                logRepository.save(log);
-                missedCount++;
-
-                alertService.createAlert(
-                        elderlyId,
-                        AlertType.MISSED_MEDICATION,
-                        AlertSeverity.HIGH,
-                        String.format("Bác %s chưa xác nhận uống thuốc '%s' lịch %s.",
-                                elderly.getFullName(), log.getMedication().getName(), log.getScheduledTime().toLocalTime()),
-                        "MISSED_DOSE:" + log.getId()
-                );
-            }
-        }
+        long missedCount = todayLogs.stream().filter(log -> log.getStatus() == MedicationStatus.MISSED).count();
+        long takenCount = todayLogs.stream().filter(log -> log.getStatus() == MedicationStatus.TAKEN).count();
 
         // 2. OBSERVE & ANALYZE: Daily Check-in
         DailyCheckIn checkIn = checkInRepository.findByElderlyIdAndCheckinDate(elderlyId, today).orElse(null);
@@ -147,7 +131,7 @@ public class CareAgentService {
         summary.setSummaryDate(today);
         summary.setMedicationAdherenceRate(adherenceRate);
         summary.setCheckinSummary(checkIn != null ? checkIn.getAiAnalysisSummary() : "Chưa hoàn thành điểm danh hôm nay");
-        summary.setAlertCount(missedCount + (checkinConcerning ? 1 : 0));
+        summary.setAlertCount(Math.toIntExact(missedCount) + (checkinConcerning || (checkIn == null && now.getHour() >= 18) ? 1 : 0));
         summary.setAiHealthNote(status.equals("UNKNOWN") ? "Chưa có dữ liệu để đánh giá hôm nay." : status.equals("NORMAL") ?
                 "Chưa có tín hiệu cảnh báo theo dữ liệu đã ghi nhận." :
                 "Có dữ liệu cần gia đình kiểm tra và liên hệ trực tiếp.");

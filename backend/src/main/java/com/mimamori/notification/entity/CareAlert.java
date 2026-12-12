@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "care_alerts")
 public class CareAlert {
 
@@ -15,6 +16,29 @@ public class CareAlert {
 
     @Column(name = "event_key", length = 180, unique = true)
     private String eventKey;
+
+    @Column(name = "incident_key", length = 180)
+    private String incidentKey;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "call_owner_id")
+    private User callOwner;
+    public enum CallStatus { CALLING, REACHED, UNREACHED }
+    @Enumerated(EnumType.STRING)
+    @Column(name = "call_status", length = 16)
+    private CallStatus callStatus;
+    @Column(name = "call_updated_at")
+    private Instant callUpdatedAt;
+
+    public String getIncidentKey() { return incidentKey; }
+    public void setIncidentKey(String value) { incidentKey = value; }
+    public User getCallOwner() { return callOwner; }
+    public CallStatus getCallStatus() { return callStatus; }
+    public Instant getCallUpdatedAt() { return callUpdatedAt; }
+    public void recordCall(User actor, CallStatus status, Instant at) {
+        callOwner = actor;
+        callStatus = status;
+        callUpdatedAt = at;
+    }
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "elderly_id", nullable = false)

@@ -17,9 +17,10 @@ chủ động xác nhận trong ứng dụng.
 
 ## Khi mất kết nối
 
-Ứng dụng giữ một phần lịch sắp tới trên thiết bị. Xác nhận khi mất kết nối được lưu
-trên thiết bị và gửi lên máy chủ khi kết nối trở lại. Màn hình phân biệt trạng thái
-đang chờ đồng bộ với trạng thái đã được máy chủ ghi nhận.
+Mất mạng thì tôi có xác nhận uống thuốc được không? Có, với cữ thuốc đã được lưu
+trên điện thoại. Mở lịch thuốc, chọn cữ đã uống và bấm xác nhận. Xác nhận được
+lưu trên điện thoại và hiển thị là đang chờ đồng bộ. Khi có mạng trở lại, ứng dụng
+gửi bản xác nhận lên máy chủ.
 
 ## Giới hạn của trợ lý
 

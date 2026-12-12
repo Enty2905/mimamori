@@ -51,6 +51,8 @@ public class AlertService {
                 .map(link -> link.getCaregiver()).toList();
         var recipients = new java.util.ArrayList<User>(caregivers);
         if (recipients.isEmpty()) recipients.add(elderly);
+        String incidentKey = elderlyId + ":" + eventKey;
+        var existing = alertRepository.findByElderlyIdAndIncidentKeyOrderById(elderlyId, incidentKey);
         CareAlertDto first = null;
         for (User recipient : recipients) {
             String key = elderlyId + ":" + eventKey + ":" + recipient.getId();
@@ -61,6 +63,13 @@ public class AlertService {
                 if (!recipient.getId().equals(elderlyId)) alert.setCaregiver(recipient);
                 alert.setAlertType(alertType); alert.setSeverity(severity);
                 alert.setDescription(description); alert.setEventKey(key);
+                alert.setIncidentKey(incidentKey);
+                if (!existing.isEmpty()) {
+                    var peer = existing.getFirst();
+                    alert.recordCall(peer.getCallOwner(), peer.getCallStatus(), peer.getCallUpdatedAt());
+                    alert.setIsResolved(peer.getIsResolved());
+                    alert.setResolvedAt(peer.getResolvedAt());
+                }
                 alert = alertRepository.save(alert);
                 notificationService.sendNotification(recipient.getId(), "Mimamori", "Mở Mimamori để xem thông báo chăm sóc.", "ALERT", alert.getId());
             }
@@ -77,7 +86,13 @@ public class AlertService {
             return alertRepository.findByCaregiverIdOrderByCreatedAtDesc(currentUserId)
                     .stream()
                     .filter(alert -> relationshipRepository.existsByCaregiverIdAndElderlyId(currentUserId,alert.getElderly().getId()))
-                    .map(CareAlertDto::fromEntity)
+                    .map(alert -> {
+                        var dto = CareAlertDto.fromEntity(alert);
+                        dto.setCallAvailable(!Boolean.TRUE.equals(alert.getIsResolved()) &&
+                                (alert.getCallStatus() != CareAlert.CallStatus.CALLING ||
+                                !relationshipRepository.existsByCaregiverIdAndElderlyId(dto.getCallOwnerId(), dto.getElderlyId())));
+                        return dto;
+                    })
                     .collect(Collectors.toList());
         } else {
             return alertRepository.findByElderlyIdOrderByCreatedAtDesc(currentUserId)
@@ -100,14 +115,44 @@ public class AlertService {
 
     @Transactional
     public CareAlertDto resolveAlert(Long currentUserId, Long alertId) {
-        CareAlert alert = alertRepository.findById(alertId)
-                .orElseThrow(() -> new ApiException(404, "Alert not found"));
+        return updateIncident(currentUserId, alertId, null);
+    }
 
-        requireAccess(currentUserId, alert);
-        if (Boolean.TRUE.equals(alert.getIsResolved())) return CareAlertDto.fromEntity(alert);
-        alert.setIsResolved(true);
-        alert.setResolvedAt(LocalDateTime.now());
-        alert = alertRepository.save(alert);
+    public CareAlertDto recordCall(Long userId, Long alertId, CareAlert.CallStatus action) {
+        return updateIncident(userId, alertId, java.util.Objects.requireNonNull(action));
+    }
+
+    private CareAlertDto updateIncident(Long userId, Long alertId, CareAlert.CallStatus action) {
+        var incident = alertRepository.findProjectedById(alertId)
+                .orElseThrow(() -> new ApiException(404, "Alert not found"));
+        var copies = incident.getIncidentKey() == null
+                ? List.of(alertRepository.lockById(alertId).orElseThrow())
+                : alertRepository.findByElderlyIdAndIncidentKeyOrderById(incident.getElderlyId(), incident.getIncidentKey());
+        var alert = copies.stream().filter(a -> a.getId().equals(alertId)).findFirst().orElseThrow();
+        requireAccess(userId, alert);
+        if (action != null && (alert.getCaregiver() == null || !userId.equals(alert.getCaregiver().getId())))
+            throw new ApiException(403, "Only linked caregivers may coordinate calls");
+        var owner = alert.getCallOwner();
+        boolean mine = owner != null && owner.getId().equals(userId);
+        if (mine && action != null && action == alert.getCallStatus()) return CareAlertDto.fromEntity(alert);
+        if (Boolean.TRUE.equals(alert.getIsResolved())) {
+            if (action == null) return CareAlertDto.fromEntity(alert);
+            throw new ApiException(409, "Alert already resolved");
+        }
+        boolean calling = alert.getCallStatus() == CareAlert.CallStatus.CALLING;
+        if (calling && !mine && relationshipRepository.existsByCaregiverIdAndElderlyId(owner.getId(), incident.getElderlyId()))
+            throw new ApiException(409, "Another caregiver is calling");
+        if (action != null && action != CareAlert.CallStatus.CALLING && !(calling && mine))
+            throw new ApiException(409, "Claim the call first");
+        var now = java.time.Instant.now();
+        var actor = userRepository.getReferenceById(userId);
+        for (var copy : copies) {
+            if (action != null) copy.recordCall(actor, action, now);
+            if (action == null || action == CareAlert.CallStatus.REACHED) {
+                copy.setIsResolved(true);
+                copy.setResolvedAt(LocalDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
+            }
+        }
         return CareAlertDto.fromEntity(alert);
     }
 

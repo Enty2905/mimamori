@@ -35,6 +35,14 @@ public class AlertController {
         return ApiResponse.ok(alertService.markAsRead(userId, alertId));
     }
 
+    public record CallRequest(@jakarta.validation.constraints.NotNull com.mimamori.notification.entity.CareAlert.CallStatus status) {}
+
+    @PutMapping("/{id}/call")
+    public ApiResponse<CareAlertDto> coordinateCall(@AuthenticationPrincipal Long userId,
+            @PathVariable("id") Long id, @jakarta.validation.Valid @RequestBody CallRequest request) {
+        return ApiResponse.ok(alertService.recordCall(userId, id, request.status()));
+    }
+
     @PutMapping("/{id}/resolve")
     @Operation(summary = "Mark an alert as resolved / acknowledged")
     public ApiResponse<CareAlertDto> resolveAlert(

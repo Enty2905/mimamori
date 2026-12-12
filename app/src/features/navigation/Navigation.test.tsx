@@ -6,6 +6,7 @@ import {queryClient} from '../../core/api/queryClient';
 import {useAuthStore} from '../../core/auth/useAuthStore';
 import {careApi} from '../../core/api/careApi';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {router} from 'expo-router';
 
 // This suite mounts the complete navigation tree and waits for several screens.
 jest.setTimeout(30_000);
@@ -23,6 +24,16 @@ beforeEach(()=>{
 });
 test('switches every elderly tab and re-renders medication with the real selection hook',async()=>{
   const view=await render(<SafeAreaProvider initialMetrics={{frame:{x:0,y:0,width:390,height:844},insets:{top:0,bottom:0,left:0,right:0}}}><QueryClientProvider client={queryClient}><MainShell /></QueryClientProvider></SafeAreaProvider>);
+  const push = jest.spyOn(router, 'push').mockImplementation(() => {});
+  try {
+    await fireEvent.press(view.getByRole('button', {name: 'Đếm bước đi'}));
+    expect(push).toHaveBeenCalledWith('/steps');
+    await fireEvent.press(view.getAllByText('Điểm danh', {exact: true}).at(-1)!);
+    await fireEvent.press(view.getByRole('button', {name: 'Ghi nhịp tim'}));
+    expect(push).toHaveBeenCalledWith('/heart-rate');
+  } finally {
+    push.mockRestore();
+  }
   for(const tab of ['Thuốc','Hồ sơ','AI','Điểm danh','Trang chủ','Thuốc']){
     const label=view.getAllByText(tab,{exact:true}).at(-1)!;
     await fireEvent.press(label);

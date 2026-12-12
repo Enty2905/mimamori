@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
@@ -22,12 +23,10 @@ import {useTranslation} from 'react-i18next';
 import { AIAvatar } from '../../components/AIAvatar';
 
 const QUICK_PROMPTS = [
-  'Hôm nay thời tiết thế nào cháu?',
-  'Nhắc tôi nhớ uống nước ấm nhé',
-  'Tôi cảm thấy hơi mỏi lưng hôm nay',
-  'Kể cho tôi nghe một mẩu chuyện vui',
-  'Tôi nên ăn gì để ngủ ngon hơn?',
-];
+  'companionTalk',
+  'companionOfflineHelp',
+  'companionNotificationHelp',
+] as const;
 
 export const ElderlyCompanionScreen: React.FC = () => {
   const tr=useOriginalLabels();
@@ -35,12 +34,15 @@ export const ElderlyCompanionScreen: React.FC = () => {
   const styles=buildStyles(colors);
 
   const { fs } = useAccessibilityStore();
+  const { width } = useWindowDimensions();
   const chat=useCompanion();
   const {t,i18n}=useTranslation();
   const {messages,loading,sending}=chat;
   const [inputText,setInputText]=useState('');
   const [speaking,setSpeaking]=useState(false);
   const flatListRef=useRef<FlatList>(null);
+  const lastReply = [...messages].reverse().find(item => item.sender === 'AI' || item.sender === 'ASSISTANT');
+  const canRead = speaking || Boolean(!sending && lastReply?.content.trim());
   useEffect(()=>()=>{void Speech.stop();},[]);
   const handleSendMessage=async (value?:string)=>{
     const text=(value??inputText).trim();
@@ -50,10 +52,12 @@ export const ElderlyCompanionScreen: React.FC = () => {
   };
   const handleVoicePress=async ()=>{
     if(speaking){await Speech.stop();setSpeaking(false);return;}
-    const reply=[...messages].reverse().find(item=>item.sender==='AI'||item.sender==='ASSISTANT');
-    if(!reply)return;
+    if (!canRead || !lastReply) return;
+    const language = /[\u3040-\u30ff\u3400-\u9fff]/u.test(lastReply.content) ? 'ja-JP'
+      : /[đăâêôơư\u1ea0-\u1ef9]/iu.test(lastReply.content) ? 'vi-VN'
+      : i18n.language === 'ja' ? 'ja-JP' : 'vi-VN';
     setSpeaking(true);
-    Speech.speak(reply.content,{language:i18n.language==='ja'?'ja-JP':'vi-VN',onDone:()=>setSpeaking(false),onStopped:()=>setSpeaking(false),onError:()=>setSpeaking(false)});
+    Speech.speak(lastReply.content,{language,onDone:()=>setSpeaking(false),onStopped:()=>setSpeaking(false),onError:()=>setSpeaking(false)});
   };
   const formatMessageTime = (isoString: string) => {
     try {
@@ -82,6 +86,7 @@ export const ElderlyCompanionScreen: React.FC = () => {
         </View>
         <TouchableOpacity
           style={styles.voiceHeaderPill}
+          disabled={!canRead}
           onPress={handleVoicePress}
           activeOpacity={0.7}
         >
@@ -165,15 +170,15 @@ export const ElderlyCompanionScreen: React.FC = () => {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipsRow}
         >
-          {QUICK_PROMPTS.map((prompt, idx) => (
+          {QUICK_PROMPTS.map(prompt => (
             <TouchableOpacity
-              key={idx}
-              style={styles.suggestionChip}
-              onPress={() => handleSendMessage(prompt)}
+              key={prompt}
+              style={[styles.suggestionChip, { maxWidth: width - 48 }]}
+              onPress={() => handleSendMessage(t(prompt))}
               disabled={sending || !chat.conversation}
               activeOpacity={0.7}
             >
-              <Text style={[styles.suggestionChipText, { fontSize: fs(13) }]}>{tr(prompt)}</Text>
+              <Text style={[styles.suggestionChipText, { fontSize: fs(13) }]}>{t(prompt)}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -186,7 +191,7 @@ export const ElderlyCompanionScreen: React.FC = () => {
           onPress={handleVoicePress}
           activeOpacity={0.7}
           accessibilityLabel={t(speaking?"stopSpeaking":"readAloud")}
-          disabled={loading || messages.length===0}
+          disabled={!canRead}
         >
           <Feather name="volume-2" size={20} color={colors.primary} />
         </TouchableOpacity>
@@ -203,7 +208,8 @@ export const ElderlyCompanionScreen: React.FC = () => {
         <TouchableOpacity
           style={[styles.sendBtn, (!inputText.trim() || sending) && styles.sendBtnDisabled]}
           onPress={() => handleSendMessage()}
-          disabled={!inputText.trim() || sending}
+          disabled={!inputText.trim() || sending || !chat.conversation}
+          accessibilityLabel={t('send')}
           activeOpacity={0.8}
         >
           {sending ? (

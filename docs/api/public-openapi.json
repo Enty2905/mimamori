@@ -1102,6 +1102,43 @@
           }
         }
       }
+    },
+    "/api/alerts/{id}/call" : {
+      "put" : {
+        "tags" : [ "Care Alerts" ],
+        "operationId" : "coordinateCall",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CallRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCareAlertDto"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components" : {
@@ -1463,6 +1500,27 @@
           "createdAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "callOwnerId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "callOwnerName" : {
+            "type" : "string"
+          },
+          "callStatus" : {
+            "type" : "string",
+            "enum" : [ "CALLING", "REACHED", "UNREACHED" ]
+          },
+          "callUpdatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "callAvailable" : {
+            "type" : "boolean"
+          },
+          "elderlyPhone" : {
+            "type" : "string"
           }
         }
       },
@@ -2093,6 +2151,9 @@
           },
           "recentSummary" : {
             "$ref" : "#/components/schemas/DailySummaryDto"
+          },
+          "weeklyCheckins" : {
+            "$ref" : "#/components/schemas/WeeklyCheckins"
           }
         }
       },
@@ -2204,6 +2265,54 @@
           "timestamp" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "CallRequest" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string",
+            "enum" : [ "CALLING", "REACHED", "UNREACHED" ]
+          }
+        },
+        "required" : [ "status" ]
+      },
+      "Topic" : {
+        "type" : "object",
+        "properties" : {
+          "field" : {
+            "type" : "string"
+          },
+          "dates" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "date"
+            }
+          }
+        }
+      },
+      "WeeklyCheckins" : {
+        "type" : "object",
+        "properties" : {
+          "fromDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "toDate" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "daysReported" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "topics" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Topic"
+            }
           }
         }
       }

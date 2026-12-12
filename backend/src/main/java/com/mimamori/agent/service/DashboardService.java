@@ -109,6 +109,10 @@ public class DashboardService {
         DashboardOverviewDto dto = new DashboardOverviewDto();
         dto.setElderly(UserDto.fromEntity(elderly));
         dto.setCareStatus(careStatus);
+        var today = LocalDate.now(java.time.ZoneId.of(elderly.getTimeZone()));
+        var reports = checkInRepository.findByElderlyIdAndCheckinDateBetweenOrderByCheckinDateAsc(
+                elderlyId, today.minusDays(6), today);
+        dto.setWeeklyCheckins(com.mimamori.agent.dto.WeeklyCheckins.summarize(today, reports));
 
         // Checkin
         checkInRepository.findByElderlyIdAndCheckinDate(elderlyId, LocalDate.now(java.time.ZoneId.of(elderly.getTimeZone())))

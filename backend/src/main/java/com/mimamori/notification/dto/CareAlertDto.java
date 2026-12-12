@@ -19,6 +19,19 @@ public class CareAlertDto {
     private Boolean isResolved;
     private LocalDateTime resolvedAt;
     private Instant createdAt;
+    private Long callOwnerId;
+    private boolean callAvailable;
+    public boolean isCallAvailable() { return callAvailable; }
+    public void setCallAvailable(boolean value) { callAvailable = value; }
+    private String callOwnerName;
+    private String elderlyPhone;
+    private CareAlert.CallStatus callStatus;
+    private Instant callUpdatedAt;
+    public Long getCallOwnerId() { return callOwnerId; }
+    public String getCallOwnerName() { return callOwnerName; }
+    public String getElderlyPhone() { return elderlyPhone; }
+    public CareAlert.CallStatus getCallStatus() { return callStatus; }
+    public Instant getCallUpdatedAt() { return callUpdatedAt; }
 
     public static CareAlertDto fromEntity(CareAlert alert) {
         if (alert == null) return null;
@@ -26,6 +39,13 @@ public class CareAlertDto {
         dto.setId(alert.getId());
         dto.setElderlyId(alert.getElderly().getId());
         dto.setElderlyName(alert.getElderly().getFullName());
+        dto.elderlyPhone = alert.getElderly().getPhone();
+        dto.callStatus = alert.getCallStatus();
+        dto.callUpdatedAt = alert.getCallUpdatedAt();
+        if (alert.getCallOwner() != null) {
+            dto.callOwnerId = alert.getCallOwner().getId();
+            dto.callOwnerName = alert.getCallOwner().getFullName();
+        }
         if (alert.getCaregiver() != null) dto.setCaregiverId(alert.getCaregiver().getId());
         dto.setAlertType(alert.getAlertType());
         dto.setSeverity(alert.getSeverity());
