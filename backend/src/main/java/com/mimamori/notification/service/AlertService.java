@@ -158,6 +158,8 @@ public class AlertService {
                 copy.setResolvedAt(LocalDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
             }
         }
+        if (alert.getAlertType() == AlertType.EMERGENCY && !userId.equals(incident.getElderlyId()))
+            notificationService.sendOnce(incident.getElderlyId(), "CARE", null, "RESPONSE:" + alertId + ":" + action);
         updates.changed(incident.getElderlyId());
         return CareAlertDto.fromEntity(alert);
     }

@@ -12,6 +12,7 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { colors as baseColors } from '../../core/theme/colors';
 import {careApi} from '../../core/api/careApi';
+import {MapLink} from '../family/FamilyPanel';
 import {CareAlert} from '../../core/api/contracts';
 import {useQuery} from '@tanstack/react-query';
 import {useAuthStore} from '../../core/auth/useAuthStore';
@@ -117,6 +118,7 @@ export const CaregiverAlertsScreen: React.FC = () => {
                   <Text style={styles.alertTitle}>{item.title || item.alertType}</Text>
                   <Text style={styles.alertDesc}>{item.description}</Text>
 
+                  {owner && item.alertType==="EMERGENCY" && !item.isResolved && <MapLink owner={owner} id={item.id}/>}
                   <CallActions alert={item} owner={owner} />
                   {!item.isResolved && !item.callStatus ? (
                     <TouchableOpacity

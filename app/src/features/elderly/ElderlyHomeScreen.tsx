@@ -21,6 +21,7 @@ import { useTodayCheckin } from '../navigation/queries';
 import { DoseActions } from '../medication/DoseActions';
 import { doseTime } from '../../core/config/time';
 import { Notice, Button } from '../../components/CareUI';
+import {FamilyPanel} from '../family/FamilyPanel';
 import { SOSButton } from '../../components/SOSButton';
 import { getAvatarSource } from '../../core/theme/avatar';
 
@@ -86,6 +87,7 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
         <SOSButton ref={sos} />
       </View>
 
+      <View style={styles.sectionWrap}><FamilyPanel /></View>
       {doses.isError && <View style={styles.sectionWrap}><Notice tone="danger" text={tr("Không thể tải lịch thuốc. Vui lòng thử lại.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></View>}
       {doses.data?.stale && <Notice tone="warning" text={tr("Đang xem lịch đã lưu. Chưa đồng bộ với máy chủ.")} />}
       {checkin.isError && <Notice tone="warning" text={tr("Chưa tải được điểm danh hôm nay.")} />}

@@ -19,6 +19,7 @@ import {useQuery} from '@tanstack/react-query';
 import {useSelectedElderly} from './queries';
 import {doseTime} from '../../core/config/time';
 import {Notice,Button} from '../../components/CareUI';
+import {FamilyPanel,Report} from '../family/FamilyPanel';
 import { WeeklyCheckinsCard } from './WeeklyCheckinsCard';
 
 interface Props {
@@ -122,6 +123,7 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
 
       {(overview.isError || selected.family.isError) && <><Notice tone="danger" text={tr("Không thể tải dữ liệu người thân.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></>}
       {!selectedElderlyId && <Notice text={tr("Chưa có người thân đã đồng ý liên kết. Vui lòng kiểm tra mục Gia đình.")} />}
+      <FamilyPanel selected={selectedElderlyId}/>
       {/* Monitored Elderly Banner */}
       <View style={styles.elderlyCard}>
         <View style={styles.elderlyAvatar}>
@@ -198,6 +200,7 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
 
           {/* Today's Detailed Medication Schedule (Synchronized) */}
           {data?.weeklyCheckins && <View style={styles.sectionCard}>
+            {selectedElderlyId && user && <Report peer={selectedElderlyId} owner={user.id}/>}
             <WeeklyCheckinsCard key={selectedElderlyId} week={data.weeklyCheckins} />
           </View>}
           <View style={styles.sectionCard}>

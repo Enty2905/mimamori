@@ -25,13 +25,30 @@ public class CareUpdates {
     private final java.util.concurrent.ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
     private int openCount;
 
-    public CareUpdates(FamilyRelationshipRepository links) {
+    private final NotificationService notices;
+
+    public void familyEvent(Long elder, String key) {
+        changed(elder);
+        for (Long family : links.findAcceptedCaregiverIds(elder))
+            notices.sendOnce(family, "CARE", null, key);
+    }
+
+    public CareUpdates(FamilyRelationshipRepository links, NotificationService notices) {
+        this.notices = notices;
         this.links = links;
     }
 
     public void changed(Long elderlyId) {
         var recipients = new HashSet<>(links.findAcceptedCaregiverIds(elderlyId));
         recipients.add(elderlyId);
+        signal(recipients);
+    }
+
+    public void linkChanged(Long caregiver, Long elderly) {
+        signal(Set.of(caregiver,elderly));
+    }
+
+    private void signal(Set<Long> recipients) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() {
                 synchronized (clients) {

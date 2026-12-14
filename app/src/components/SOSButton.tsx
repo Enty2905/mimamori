@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Switch,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors as baseColors, shadows } from '../core/theme/colors';
@@ -21,8 +22,18 @@ import { useAccessibilityStore } from '../core/accessibility/useAccessibilitySto
 import { useAuthStore } from '../core/auth/useAuthStore';
 import { SOSContact } from './SOSContact';
 
+import {familyCare} from '../core/api/familyCare';
+
 interface Props {
   ref?: React.Ref<{open: () => void}>;
+}
+
+
+async function sendLocation(owner:number, id:string) {
+  const location=await import('expo-location');
+  if (!(await location.requestForegroundPermissionsAsync()).granted) throw new Error();
+  const {coords}=await location.getCurrentPositionAsync({accuracy:location.Accuracy.Balanced});
+  await familyCare(owner).share(id,coords.latitude,coords.longitude);
 }
 
 export const SOSButton: React.FC<Props> = ({ref}) => {
@@ -33,11 +44,13 @@ export const SOSButton: React.FC<Props> = ({ref}) => {
   const owner = useAuthStore(state => state.userId);
   const requestId = useRef<string | null>(null);
   const flight = useRef(false);
+  const [share,setShare]=useState(false);
   const [failed,setFailed] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [sending, setSending] = useState(false);
   const { fs,fontScale } = useAccessibilityStore();
   function open() {
+    setShare(false);
     setFailed(false);
     requestId.current = null;
     setModalVisible(true);
@@ -51,7 +64,13 @@ export const SOSButton: React.FC<Props> = ({ref}) => {
     try {
       const result=await careApi.emergency(requestId.current);
       setModalVisible(false);
-      Alert.alert(t('sosConfirm'),t('sosRecorded',{count:result.recipientCount}));
+      const receipt=t('sosRecorded',{count:result.recipientCount});
+      if (share && owner !== null) {
+        const id=requestId.current;
+        Alert.alert(t('sosConfirm'),receipt,[{text:t('okShare'),onPress:()=>{
+          void sendLocation(owner,id).then(()=>Alert.alert(t('sharedOk'))).catch(()=>Alert.alert(t('shareError')));
+        }},{text:t('cancel')}]);
+      } else Alert.alert(t('sosConfirm'),receipt);
       requestId.current=null;
     } catch { setFailed(true); }
     finally {flight.current=false;setSending(false);}
@@ -89,6 +108,10 @@ export const SOSButton: React.FC<Props> = ({ref}) => {
               {t("sosExplanation")}
             </Text>
 
+            <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+              <Text style={[styles.modalDesc,{flex:1,fontSize:fs(16)}]}>{t('shareOnce')}</Text>
+              <Switch accessibilityLabel={t('shareOnce')} value={share} onValueChange={setShare} disabled={sending}/>
+            </View>
             {failed && <Notice tone="danger" text={t("sosFailed")} />}
             <View style={styles.modalButtonStack}>
               <TouchableOpacity

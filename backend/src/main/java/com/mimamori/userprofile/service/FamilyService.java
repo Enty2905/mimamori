@@ -21,8 +21,11 @@ public class FamilyService {
 
     private final FamilyRelationshipRepository relationshipRepository;
     private final UserRepository userRepository;
+    private final com.mimamori.notification.service.CareUpdates updates;
 
-    public FamilyService(FamilyRelationshipRepository relationshipRepository, UserRepository userRepository) {
+    public FamilyService(FamilyRelationshipRepository relationshipRepository, UserRepository userRepository,
+                         com.mimamori.notification.service.CareUpdates updates) {
+        this.updates = updates;
         this.relationshipRepository = relationshipRepository;
         this.userRepository = userRepository;
     }
@@ -55,6 +58,7 @@ public class FamilyService {
         );
 
         relationship = relationshipRepository.save(relationship);
+        updates.linkChanged(caregiverId,elderly.getId());
         return FamilyMemberDto.fromCaregiverView(relationship);
     }
 
@@ -63,6 +67,7 @@ public class FamilyService {
         var link = relationshipRepository.findById(id).orElseThrow(() -> new ApiException(404, "Link not found"));
         if (!link.getElderly().getId().equals(userId)) throw new ApiException(403, "Only the elderly owner can accept this link");
         link.setStatus(RelationshipStatus.ACCEPTED);
+        updates.linkChanged(link.getCaregiver().getId(), userId);
         return FamilyMemberDto.fromElderlyView(link);
     }
 
@@ -92,6 +97,7 @@ public class FamilyService {
             throw new ApiException(403, "You do not have permission to delete this relationship");
         }
 
+        updates.linkChanged(rel.getCaregiver().getId(),rel.getElderly().getId());
         relationshipRepository.delete(rel);
     }
 }

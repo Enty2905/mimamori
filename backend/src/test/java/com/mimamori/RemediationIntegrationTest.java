@@ -165,6 +165,41 @@ class RemediationIntegrationTest {
     }
 
     @Test
+    void familyCareAccessAndEscalation() throws Exception {
+        long e=elder.getId(), c=caregiver.getId();
+        var key=UUID.randomUUID();
+        var bytes=new byte[48];
+        java.nio.ByteBuffer.wrap(bytes).putInt(4,0x66747970);
+        var encoded=java.util.Base64.getEncoder().encodeToString(bytes);
+        care.send(c,e,key,encoded);
+        care.send(c,e,key,encoded);
+        assertEquals(1,care.history(e,c).size());
+        var clip=care.history(e,c).getFirst();
+        assertEquals(encoded,care.listen(e,c,clip.id()));
+        assertEquals("SPARSE",care.report(c,e).trend());
+        assertEquals("SPARSE",care.report(c,e).medicationTrend());
+        mvc.perform(get("/api/care/report/"+e).header("Authorization","Bearer "+caregiverToken)).andExpect(status().isOk());
+        mvc.perform(get("/api/care/voice/"+c+"/"+clip.id()).header("Authorization","Bearer "+elderToken)).andExpect(status().isOk());
+        assertEquals("CHANGE",care.trend(7,5,25,1));
+        assertEquals("STEADY",care.trend(7,2,25,10));
+        mvc.perform(post("/api/emergencies").header("Authorization","Bearer "+elderToken)
+            .contentType(MediaType.APPLICATION_JSON).content(body(Map.of("requestId",key)))).andExpect(status().isOk());
+        care.share(e,key,10,20);
+        long id=alerts.findByElderlyIdOrderByCreatedAtDesc(e).getFirst().getId();
+        assertEquals(1,care.position(c,id).size());
+        jdbc.update("UPDATE care_alerts SET created_at=NOW()-INTERVAL 2 MINUTE WHERE id=?",id);
+        care.remind();
+        care.remind();
+        assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE event_key=?",Integer.class,c+":SOS_RETRY:"+id));
+        links.delete(links.findByCaregiverIdAndElderlyId(c,e).orElseThrow());
+        assertTrue(care.position(c,id).isEmpty());
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM family_voice WHERE id=?",Integer.class,clip.id()));
+        org.junit.jupiter.api.Assertions.assertThrows(com.mimamori.common.ApiException.class,()->care.listen(e,c,clip.id()));
+    }
+
+    @Autowired com.mimamori.notification.service.FamilyCare care;
+
+    @Test
     void emergencyRecordingIsIdempotentAndNeverClaimsDeviceDelivery() throws Exception {
         String request = body(Map.of("requestId", UUID.randomUUID()));
         long before = alerts.count();

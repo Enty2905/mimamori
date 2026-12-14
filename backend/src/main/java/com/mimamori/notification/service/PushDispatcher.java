@@ -19,7 +19,7 @@ public class PushDispatcher {
     @Transactional
     public void dispatch() {
         queue.drainHints();
-        var pending = jdbc.queryForList("SELECT n.*,u.language_preference FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.created_at>? AND n.push_status<>'COMPLETE' AND (n.next_attempt_at IS NULL OR n.next_attempt_at<=CURRENT_TIMESTAMP(6)) AND EXISTS (SELECT 1 FROM device_registrations d WHERE d.user_id=n.user_id) ORDER BY n.id LIMIT 10 FOR UPDATE SKIP LOCKED", Timestamp.from(Instant.now().minusSeconds(86400)));
+        var pending = jdbc.queryForList("SELECT n.*,u.language_preference FROM notifications n JOIN users u ON u.id=n.user_id WHERE n.created_at>? AND n.push_status<>'COMPLETE' AND (n.next_attempt_at IS NULL OR n.next_attempt_at<=CURRENT_TIMESTAMP(6)) AND EXISTS (SELECT 1 FROM device_registrations d WHERE d.user_id=n.user_id) ORDER BY CASE WHEN n.type='ALERT' THEN 0 WHEN n.type='REMINDER' THEN 1 ELSE 2 END, n.id LIMIT 10 FOR UPDATE SKIP LOCKED", Timestamp.from(Instant.now().minusSeconds(86400)));
         for (var notification : pending) {
             Long id = ((Number)notification.get("id")).longValue();
             Long userId = ((Number)notification.get("user_id")).longValue();
@@ -33,7 +33,19 @@ public class PushDispatcher {
                         jdbc.update("UPDATE notifications SET push_status='COMPLETE' WHERE id=?",id); continue;
                     }
                     routing.put("doseId",reference); routing.put("occurrenceId",doses.getFirst().get("occurrence_id").toString());
-                } else if ("ALERT".equals(notification.get("type"))) routing.put("alertId",reference);
+                } else if ("ALERT".equals(notification.get("type"))) {
+                    if (jdbc.queryForObject("""
+                            SELECT COUNT(*) FROM care_alerts a WHERE a.id=? AND a.is_resolved=0 AND
+                            (a.elderly_id=? OR (a.caregiver_id=? AND EXISTS (SELECT 1 FROM family_relationships f
+                             WHERE f.caregiver_id=a.caregiver_id AND f.elderly_id=a.elderly_id AND f.status='ACCEPTED')))
+                            AND (a.alert_type<>'EMERGENCY' OR (a.created_at>NOW()-INTERVAL 1 HOUR
+                                AND (a.call_status IS NULL OR a.call_status='UNREACHED')))
+                            """,Integer.class,notification.get("reference_id"),userId,userId)==0) {
+                        jdbc.update("UPDATE notifications SET push_status='COMPLETE' WHERE id=?",id);
+                        continue;
+                    }
+                    routing.put("alertId",reference);
+                }
             }
             var devices = jdbc.queryForList("SELECT device_id,token FROM device_registrations WHERE user_id=?",userId);
             boolean complete = !devices.isEmpty();

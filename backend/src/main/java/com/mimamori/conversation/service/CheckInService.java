@@ -82,7 +82,8 @@ public class CheckInService {
         checkIn = checkInRepository.save(checkIn);
         if (isConcerning) alerts.createAlert(elderlyId, com.mimamori.notification.entity.AlertType.CHECKIN_CONCERN,
                 com.mimamori.notification.entity.AlertSeverity.HIGH, "Check-in ghi nhận dấu hiệu cần lưu ý. Vui lòng liên hệ người thân.", "CHECKIN:" + today);
-        updates.changed(elderlyId);
+        if (isConcerning) updates.changed(elderlyId);
+        else updates.familyEvent(elderlyId, "DAILY:" + checkIn.getId());
         return DailyCheckInDto.fromEntity(checkIn);
     }
 

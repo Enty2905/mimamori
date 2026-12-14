@@ -13,13 +13,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: "./assets/images/icon.png",
   locales: {
     vi: { ios: {
+      NSLocationWhenInUseUsageDescription: "Chia sẻ vị trí một lần với gia đình khi cụ chọn gửi vị trí SOS.",
       NSMotionUsageDescription: "Mimamori dùng cảm biến chuyển động để đếm bước khi cụ đi bộ.",
-      NSMicrophoneUsageDescription: "Mimamori dùng mic khi cụ chọn điểm danh bằng giọng nói.",
+      NSMicrophoneUsageDescription: "Mimamori dùng mic để điểm danh hoặc ghi lời nhắn cho gia đình.",
       NSSpeechRecognitionUsageDescription: "Mimamori chuyển lời nói thành câu trả lời để cụ kiểm tra trước khi gửi.",
     } },
     ja: { ios: {
+      NSLocationWhenInUseUsageDescription: "SOSで共有を選択した場合のみ現在地を一度家族に送ります。",
       NSMotionUsageDescription: "Mimamoriは、歩数を数えるために端末のモーションセンサーを使用します。",
-      NSMicrophoneUsageDescription: "音声で体調を記録するときにマイクを使用します。",
+      NSMicrophoneUsageDescription: "体調記録や家族への音声メッセージにマイクを使用します。",
       NSSpeechRecognitionUsageDescription: "話した内容を確認できるように、音声を回答に変換します。",
     } },
   },
@@ -55,9 +57,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     "./plugins/with-short-cmake-paths.cjs",
     "expo-router",
+    ["expo-location", {locationWhenInUsePermission: "Share your current position once with linked family when you choose to send it with SOS."}],
     "expo-dev-client",
     ["expo-speech-recognition", {
-      microphonePermission: "Mimamori uses the microphone when you choose to speak your check-in.",
+      microphonePermission: "Mimamori uses the microphone when you record a check-in or a family voice message.",
       speechRecognitionPermission: "Mimamori turns your spoken check-in into answers for you to review.",
     }],
     "expo-asset",

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
+import {queryClient} from "../api/queryClient";
+import {careKeys} from "./CareUpdatesRuntime";
 import { useRouter } from "expo-router";
 import {getNativeNotifications} from "./nativeNotifications";
 import type {NotificationResponse} from "expo-notifications";
@@ -64,6 +66,7 @@ export function ReminderRuntime() {
         return;
       if (typeof data.doseId === "string" && /^\d+$/.test(data.doseId))
         router.push({ pathname: "/dose/[id]", params: { id: data.doseId } });
+      else if (data.type === "VOICE" || data.type === "CARE") router.push("/");
       else if (data.alertId) router.push("/alerts");
     };
     const route = (response: NotificationResponse) =>
@@ -85,9 +88,14 @@ export function ReminderRuntime() {
         offToken = api.onTokenRefresh(messaging, () => {
           void registerPushToken();
         });
-        offMessage = api.onMessage(messaging, (message) =>
-          handleReminderPush(message.data),
-        );
+        offMessage = api.onMessage(messaging, async ({data}) => {
+          if (!live || !owner || data?.ownerId !== String(owner) || useAuthStore.getState().userId !== owner) return;
+          if (data.type === "REMINDER") return handleReminderPush(data);
+          if (data.type === "VOICE" || data.type === "CARE" || data.type === "ALERT") {
+            for (const key of careKeys)
+              void queryClient.invalidateQueries({queryKey:[key,owner]});
+          }
+        });
         offOpened = api.onNotificationOpenedApp(messaging, (message) => {
           if (live) routeData(message.data || {});
         });

@@ -124,7 +124,7 @@ public class MedicationService {
         dose.setTakenTime(status == MedicationStatus.TAKEN ? LocalDateTime.ofInstant(confirmed, ZoneId.of(dose.getMedication().getTimeZone())) : null);
         dose.setNotes(request.getNotes());
         reminders.cancelJob(dose.getOccurrenceId());
-        updates.changed(dose.getElderly().getId());
+        updates.familyEvent(dose.getElderly().getId(), "CONFIRM:" + logId);
         return MedicationLogDto.fromEntity(dose);
     }
 
