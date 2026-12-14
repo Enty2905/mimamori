@@ -7,7 +7,6 @@ import {
     StyleSheet,
   ScrollView,
     ActivityIndicator,
-  Alert,
   RefreshControl,
   Image,
 } from 'react-native';
@@ -36,6 +35,7 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
   const styles=buildStyles(colors);
 
   const { user } = useSession();
+  const sos = React.useRef<{open: () => void}>(null);
   const { fs,fontScale } = useAccessibilityStore();
   const doses = useDoseList();
   const checkin = useTodayCheckin();
@@ -83,7 +83,7 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
 
       {/* 2. Emergency SOS Access (Discrete, non-overlapping) */}
       <View style={styles.sosContainer}>
-        <SOSButton />
+        <SOSButton ref={sos} />
       </View>
 
       {doses.isError && <View style={styles.sectionWrap}><Notice tone="danger" text={tr("Không thể tải lịch thuốc. Vui lòng thử lại.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></View>}
@@ -258,12 +258,7 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
               {/* Item 5: Trợ giúp khẩn cấp */}
               <TouchableOpacity
                 style={styles.gridCard}
-                onPress={() => {
-                  Alert.alert(
-                    tr("Trợ giúp khẩn cấp SOS"),
-                    tr("Cụ có thể nhấn nút \"Cần trợ giúp khẩn cấp?\" ở đầu trang để gửi thông báo ngay cho con gái Nguyễn Thị Hoa.")
-                  );
-                }}
+                onPress={() => sos.current?.open()}
                 activeOpacity={0.75}
               >
                 <View style={[styles.gridIconCircle, { backgroundColor: colors.background === baseColors.background ? '#FBEBEB' : colors.surfaceWarm }]}>

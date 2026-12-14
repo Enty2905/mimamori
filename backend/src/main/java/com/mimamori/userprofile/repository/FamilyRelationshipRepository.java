@@ -12,6 +12,8 @@ import java.util.Optional;
 
 @Repository
 public interface FamilyRelationshipRepository extends JpaRepository<FamilyRelationship, Long> {
+    @Query("SELECT r.caregiver.id FROM FamilyRelationship r WHERE r.elderly.id = :elderlyId AND r.status = com.mimamori.userprofile.entity.RelationshipStatus.ACCEPTED")
+    List<Long> findAcceptedCaregiverIds(@Param("elderlyId") Long elderlyId);
     
     List<FamilyRelationship> findByCaregiverId(Long caregiverId);
     

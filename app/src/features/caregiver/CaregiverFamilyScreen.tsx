@@ -10,9 +10,11 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  Image,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
+import { getAvatarSource } from '../../core/theme/avatar';
 import { useSession } from '../../core/auth/useSession';
 import {careApi} from '../../core/api/careApi';
 import {useFamily} from './queries';
@@ -62,7 +64,7 @@ export const CaregiverFamilyScreen: React.FC = () => {
       {/* Caregiver Profile Banner */}
       <View style={styles.profileCard}>
         <View style={styles.avatarCircle}>
-          <Feather name="users" size={26} color={colors.primary} />
+          <Image source={getAvatarSource(user?.avatarUrl, 'CAREGIVER')} style={styles.accountAvatar} />
         </View>
         <Text style={styles.userName}>{user?.fullName || tr("Người chăm sóc")}</Text>
         <Text style={styles.userUsername}>{tr("@")}{user?.username}</Text>
@@ -239,7 +241,9 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     marginBottom: 10,
     borderWidth: 2,
     borderColor: colors.primary,
+    overflow: 'hidden',
   },
+  accountAvatar: {width: '100%', height: '100%'},
   userName: {
     fontSize: 18,
     fontWeight: '800',

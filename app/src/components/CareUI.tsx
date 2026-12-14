@@ -232,7 +232,7 @@ export function LanguageControl() {
   const owner=useAuthStore(state=>state.userId);
   const save=useMutation({mutationFn:async (language:'ja'|'vi')=>{
     await changeLanguage(language);
-    if(owner!==null){const profile=await careApi.saveProfile({languagePreference:language});queryClient.setQueryData(['profile',owner],profile);}
+    if(owner!==null){const profile=await careApi.saveProfile({languagePreference:language},owner);queryClient.setQueryData(['profile',owner],profile);}
   }});
   return (
     <View style={s.row}>

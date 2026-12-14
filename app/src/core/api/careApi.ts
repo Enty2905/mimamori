@@ -48,10 +48,11 @@ const post = (body: unknown): RequestInit => ({
 });
 export const careApi = {
   profile: () => requestData("/api/users/me", userSchema),
-  saveProfile: (body: unknown) =>
+  saveProfile: (body: unknown, sessionOwner?: number) =>
     requestData("/api/users/me", userSchema, {
       method: "PUT",
       body: JSON.stringify(body),
+        sessionOwner,
     }),
   changePassword: (currentPassword: string, newPassword: string) =>
     requestData(

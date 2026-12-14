@@ -1,13 +1,15 @@
-import {useOriginalLabels} from '../core/localization/original';
 import {useColors} from '../core/theme/useTheme';
 import {CareText as Text, CareTouchable as TouchableOpacity} from './CareText';
-import React, { useState, useRef } from 'react';
+import React, { useImperativeHandle, useState, useRef } from 'react';
 import {
   View,
     StyleSheet,
     Modal,
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { colors as baseColors, shadows } from '../core/theme/colors';
@@ -16,23 +18,31 @@ import * as Crypto from 'expo-crypto';
 import {useTranslation} from 'react-i18next';
 import {Notice} from './CareUI';
 import { useAccessibilityStore } from '../core/accessibility/useAccessibilityStore';
+import { useAuthStore } from '../core/auth/useAuthStore';
+import { SOSContact } from './SOSContact';
 
 interface Props {
-  emergencyContactName?: string;
+  ref?: React.Ref<{open: () => void}>;
 }
 
-export const SOSButton: React.FC<Props> = () => {
-  const tr=useOriginalLabels();
+export const SOSButton: React.FC<Props> = ({ref}) => {
   const colors=useColors();
   const styles=buildStyles(colors);
 
   const {t} = useTranslation();
+  const owner = useAuthStore(state => state.userId);
   const requestId = useRef<string | null>(null);
   const flight = useRef(false);
   const [failed,setFailed] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
   const [sending, setSending] = useState(false);
   const { fs,fontScale } = useAccessibilityStore();
+  function open() {
+    setFailed(false);
+    requestId.current = null;
+    setModalVisible(true);
+  }
+  useImperativeHandle(ref, () => ({open}));
 
   const handleConfirmSOS = async () => {
     if(flight.current) return;
@@ -51,7 +61,7 @@ export const SOSButton: React.FC<Props> = () => {
     <>
       <TouchableOpacity
         style={styles.sosPill}
-        onPress={() => {setFailed(false);requestId.current=null;setModalVisible(true);}}
+        onPress={open}
         activeOpacity={0.85}
         accessibilityLabel={t('sos')}
         accessibilityRole="button"
@@ -67,17 +77,17 @@ export const SOSButton: React.FC<Props> = () => {
 
       {/* Confirmation Modal */}
       <Modal visible={modalVisible} onRequestClose={() => {if(!sending)setModalVisible(false);}} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
+        <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView bounces={false} keyboardShouldPersistTaps="handled" style={styles.modalCard} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalIconBox}>
               <Feather name="alert-triangle" size={32} color={colors.dangerText} />
             </View>
 
-            <Text style={[styles.modalTitle, { fontSize: fs(20) }]}>{t('sosConfirm')}</Text>
+            <Text style={[styles.modalTitle, { fontSize: fs(20) }]}>{t('sos')}</Text>
+            {modalVisible && owner !== null && <SOSContact key={owner} owner={owner} />}
             <Text style={[styles.modalDesc, { fontSize: fs(14) }]}>
               {t("sosExplanation")}
             </Text>
-            <Text style={[styles.modalSubDesc, { fontSize: fs(13) }]}>{tr("Cụ có chắc chắn muốn phát tín hiệu khẩn cấp không?")}</Text>
 
             {failed && <Notice tone="danger" text={t("sosFailed")} />}
             <View style={styles.modalButtonStack}>
@@ -102,11 +112,11 @@ export const SOSButton: React.FC<Props> = () => {
                 disabled={sending}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.cancelButtonText, { fontSize: fs(14) }]}>{tr("Hủy bỏ, tôi bấm nhầm")}</Text>
+                <Text style={[styles.cancelButtonText, { fontSize: fs(14) }]}>{t('cancel')}</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -161,10 +171,15 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   modalCard: {
     backgroundColor: colors.surface,
     borderRadius: 24,
-    padding: 24,
+    flexGrow: 0,
+    maxWidth: 540,
+    maxHeight: '100%',
     width: '100%',
-    alignItems: 'center',
     ...shadows.elevated,
+  },
+  modalContent: {
+    padding: 20,
+    alignItems: 'center',
   },
   modalIconBox: {
     width: 64,
@@ -189,16 +204,11 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     textAlign: 'center',
 
     marginBottom: 6,
+    marginTop: 16,
   },
   boldContact: {
     fontWeight: '700',
     color: colors.textPrimary,
-  },
-  modalSubDesc: {
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: 20,
-    fontStyle: 'italic',
   },
   modalButtonStack: {
     width: '100%',

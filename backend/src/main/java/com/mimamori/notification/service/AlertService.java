@@ -25,16 +25,18 @@ public class AlertService {
     private final UserRepository userRepository;
     private final FamilyRelationshipRepository relationshipRepository;
     private final NotificationService notificationService;
+    private final CareUpdates updates;
 
     public AlertService(
             CareAlertRepository alertRepository,
             UserRepository userRepository,
             FamilyRelationshipRepository relationshipRepository,
-            NotificationService notificationService) {
+            NotificationService notificationService, CareUpdates updates) {
         this.alertRepository = alertRepository;
         this.userRepository = userRepository;
         this.relationshipRepository = relationshipRepository;
         this.notificationService = notificationService;
+        this.updates = updates;
     }
 
     @Transactional
@@ -54,6 +56,7 @@ public class AlertService {
         String incidentKey = elderlyId + ":" + eventKey;
         var existing = alertRepository.findByElderlyIdAndIncidentKeyOrderById(elderlyId, incidentKey);
         CareAlertDto first = null;
+        boolean created = false;
         for (User recipient : recipients) {
             String key = elderlyId + ":" + eventKey + ":" + recipient.getId();
             CareAlert alert = alertRepository.findByEventKey(key).orElse(null);
@@ -71,10 +74,12 @@ public class AlertService {
                     alert.setResolvedAt(peer.getResolvedAt());
                 }
                 alert = alertRepository.save(alert);
+                created = true;
                 notificationService.sendNotification(recipient.getId(), "Mimamori", "Mở Mimamori để xem thông báo chăm sóc.", "ALERT", alert.getId());
             }
             if (first == null) first = CareAlertDto.fromEntity(alert);
         }
+        if (created) updates.changed(elderlyId);
         return first;
     }
 
@@ -153,6 +158,7 @@ public class AlertService {
                 copy.setResolvedAt(LocalDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
             }
         }
+        updates.changed(incident.getElderlyId());
         return CareAlertDto.fromEntity(alert);
     }
 

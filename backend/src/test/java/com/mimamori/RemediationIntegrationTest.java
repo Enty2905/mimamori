@@ -438,6 +438,38 @@ class RemediationIntegrationTest {
     }
 
     @Test
+    void liveCareUpdatesReachLinkedFamilyAfterCheckinAndExcludeOutsiders() throws Exception {
+        mvc.perform(get("/api/care/updates")).andExpect(status().isUnauthorized());
+        var familyStream = mvc.perform(get("/api/care/updates").header("Authorization", "Bearer " + caregiverToken))
+                .andExpect(request().asyncStarted()).andReturn();
+        var outsiderStream = mvc.perform(get("/api/care/updates").header("Authorization", "Bearer " + outsiderToken))
+                .andExpect(request().asyncStarted()).andReturn();
+        try {
+            awaitCareEvent(familyStream, "ready");
+            awaitCareEvent(outsiderStream, "ready");
+            mvc.perform(post("/api/checkins").header("Authorization", "Bearer " + elderToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body(Map.of("mood", "GOOD", "physicalHealth", "GOOD", "sleepQuality", "GOOD", "appetite", "GOOD"))))
+                    .andExpect(status().isOk());
+            awaitCareEvent(familyStream, "changed");
+            assertFalse(outsiderStream.getResponse().getContentAsString().contains("event:changed"));
+            assertFalse(familyStream.getResponse().getContentAsString().contains("GOOD"));
+        } finally {
+            familyStream.getRequest().getAsyncContext().complete();
+            outsiderStream.getRequest().getAsyncContext().complete();
+        }
+    }
+
+    private void awaitCareEvent(org.springframework.test.web.servlet.MvcResult stream, String event) throws Exception {
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(4).toNanos();
+        String marker = "event:" + event;
+        while (!stream.getResponse().getContentAsString().contains(marker) && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertTrue(stream.getResponse().getContentAsString().contains(marker), "Expected " + marker);
+    }
+
+    @Test
     void publicApiContractContainsMobileBoundaries() throws Exception {
         var response=mvc.perform(get("/v3/api-docs")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var contract=json.readTree(response);

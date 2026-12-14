@@ -25,17 +25,20 @@ public class CheckInService {
     private final FamilyRelationshipRepository relationshipRepository;
     private final GroqService groqService;
     private final com.mimamori.notification.service.AlertService alerts;
+    private final com.mimamori.notification.service.CareUpdates updates;
 
     public CheckInService(
             DailyCheckInRepository checkInRepository,
             UserRepository userRepository,
             FamilyRelationshipRepository relationshipRepository,
-            GroqService groqService, com.mimamori.notification.service.AlertService alerts) {
+            GroqService groqService, com.mimamori.notification.service.AlertService alerts,
+            com.mimamori.notification.service.CareUpdates updates) {
         this.checkInRepository = checkInRepository;
         this.userRepository = userRepository;
         this.relationshipRepository = relationshipRepository;
         this.groqService = groqService;
         this.alerts = alerts;
+        this.updates = updates;
     }
 
     @Transactional
@@ -79,6 +82,7 @@ public class CheckInService {
         checkIn = checkInRepository.save(checkIn);
         if (isConcerning) alerts.createAlert(elderlyId, com.mimamori.notification.entity.AlertType.CHECKIN_CONCERN,
                 com.mimamori.notification.entity.AlertSeverity.HIGH, "Check-in ghi nhận dấu hiệu cần lưu ý. Vui lòng liên hệ người thân.", "CHECKIN:" + today);
+        updates.changed(elderlyId);
         return DailyCheckInDto.fromEntity(checkIn);
     }
 

@@ -604,6 +604,32 @@
         }
       }
     },
+    "/api/care/updates" : {
+      "get" : {
+        "tags" : [ "Care Alerts" ],
+        "summary" : "Subscribe to live care refresh hints for the authenticated account",
+        "description" : "Streams ready, changed and heartbeat events without health data. Clients reload authorized care endpoints on ready or changed.",
+        "operationId" : "subscribe",
+        "responses" : {
+          "200" : {
+            "description" : "Live event stream",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Authentication required"
+          },
+          "429" : {
+            "description" : "Too many live connections"
+          }
+        }
+      }
+    },
     "/api/checkins" : {
       "post" : {
         "tags" : [ "Daily Check-in" ],

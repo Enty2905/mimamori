@@ -21,26 +21,32 @@ import { ElderlyHomeScreen } from '../elderly/ElderlyHomeScreen';
 import { ElderlyCompanionScreen } from '../elderly/ElderlyCompanionScreen';
 import { ElderlyMedicationScreen } from '../elderly/ElderlyMedicationScreen';
 import { ElderlyCheckInScreen } from '../elderly/ElderlyCheckInScreen';
-import { ElderlyProfileScreen } from '../elderly/ElderlyProfileScreen';
+import { AccountSettingsScreen } from '../profile/AccountSettingsScreen';
 
 // Caregiver Screens
 import { CaregiverDashboardScreen } from '../caregiver/CaregiverDashboardScreen';
 import { CaregiverAlertsScreen } from '../caregiver/CaregiverAlertsScreen';
 import { CaregiverFamilyScreen } from '../caregiver/CaregiverFamilyScreen';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { careApi } from '../../core/api/careApi';
 
 export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboard'}: {
   initialElderlyTab?: 'home'|'medication'|'companion'|'checkin'|'profile';
-  initialCaregiverTab?: 'dashboard'|'alerts'|'medication'|'family';
+  initialCaregiverTab?: 'dashboard'|'alerts'|'medication'|'family'|'settings';
 } = {}) {
   const tr=useOriginalLabels();
+  const {t} = useTranslation();
   const colors=useColors();
   const styles=buildStyles(colors);
 
   const insets = useSafeAreaInsets();
-  const { role, isAuthenticated, isLoading, checkAuth } = useSession();
+  const { role, userId, isAuthenticated, isLoading, checkAuth } = useSession();
+  const alerts = useQuery({queryKey: ['alerts', userId], enabled: userId !== null && role === 'CAREGIVER', queryFn: careApi.alerts});
+  const openAlerts = alerts.data?.filter(alert => !alert.isResolved).length ?? 0;
   const { fs } = useAccessibilityStore();
   const [elderlyTab, setElderlyTab] = useState<'home' | 'medication' | 'companion' | 'checkin' | 'profile'>(initialElderlyTab);
-  const [caregiverTab, setCaregiverTab] = useState<'dashboard' | 'alerts' | 'medication' | 'family'>(initialCaregiverTab);
+  const [caregiverTab, setCaregiverTab] = useState(initialCaregiverTab);
 
   useEffect(() => {
     checkAuth();
@@ -87,7 +93,7 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
             {elderlyTab === 'medication' && <ElderlyMedicationScreen />}
             {elderlyTab === 'companion' && <ElderlyCompanionScreen />}
             {elderlyTab === 'checkin' && <ElderlyCheckInScreen onSuccess={() => setElderlyTab('home')} />}
-            {elderlyTab === 'profile' && <ElderlyProfileScreen />}
+            {elderlyTab === 'profile' && <AccountSettingsScreen key={userId} />}
           </>
         ) : (
           <>
@@ -95,6 +101,7 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
             {caregiverTab === 'alerts' && <CaregiverAlertsScreen />}
             {caregiverTab === 'medication' && <ElderlyMedicationScreen />}
             {caregiverTab === 'family' && <CaregiverFamilyScreen />}
+            {caregiverTab === 'settings' && <AccountSettingsScreen key={userId} onOpenFamily={() => setCaregiverTab('family')} />}
           </>
         )}
       </View>
@@ -244,6 +251,9 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
               style={styles.navItem}
               onPress={() => setCaregiverTab('alerts')}
               activeOpacity={0.7}
+              accessibilityRole="tab"
+              accessibilityState={{selected: caregiverTab === 'alerts'}}
+              accessibilityLabel={openAlerts > 0 ? t('openAlertCount', {count: openAlerts}) : tr("Cảnh báo")}
             >
               <Feather
                 name="alert-triangle"
@@ -257,7 +267,9 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
                   caregiverTab === 'alerts' && styles.navLabelActive,
                 ]}
               >{tr("Cảnh báo")}</Text>
-              {caregiverTab === 'alerts' && <View style={styles.activeDot} />}
+              {openAlerts > 0 ? <Text style={styles.alertCount} accessible={false}>
+                {openAlerts > 99 ? '99+' : openAlerts}
+              </Text> : caregiverTab === 'alerts' && <View style={styles.activeDot} />}
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -298,6 +310,15 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
                 ]}
               >{tr("Gia đình")}</Text>
               {caregiverTab === 'family' && <View style={styles.activeDot} />}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.navItem} onPress={() => setCaregiverTab('settings')} activeOpacity={0.7}
+              accessibilityRole="tab" accessibilityLabel={t('accountSettings')}
+              accessibilityState={{selected: caregiverTab === 'settings'}}>
+              <Feather name="settings" size={21} color={caregiverTab === 'settings' ? colors.primary : colors.textSecondary} />
+              <Text style={[styles.navLabel, {fontSize: fs(11.5)}, caregiverTab === 'settings' && styles.navLabelActive]}>
+                {t('accountSettings')}
+              </Text>
+              {caregiverTab === 'settings' && <View style={styles.activeDot} />}
             </TouchableOpacity>
           </>
         )}
@@ -391,6 +412,10 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   navLabelActive: {
     color: colors.primary,
     fontWeight: '800',
+  },
+  alertCount: {
+    fontWeight: '800',
+    color: colors.dangerText,
   },
   activeDot: {
     width: 4,

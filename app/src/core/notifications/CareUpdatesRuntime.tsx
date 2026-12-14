@@ -1,0 +1,57 @@
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { listenForCareUpdates } from '../api/careUpdates';
+import { useAuthStore } from '../auth/useAuthStore';
+
+const careKeys = ['overview', 'alerts', 'doses', 'checkin', 'medications'];
+
+export function CareUpdatesRuntime() {
+  const owner = useAuthStore(state => state.userId);
+  const cache = useQueryClient();
+  useEffect(() => {
+    if (owner === null) return;
+    let connection: AbortController | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let queued: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = 1000;
+    const refresh = () => {
+      if (queued !== undefined) return;
+      queued = setTimeout(() => {
+        queued = undefined;
+        if (useAuthStore.getState().userId !== owner) return;
+        for (const key of careKeys) void cache.invalidateQueries({queryKey: [key, owner]});
+      }, 150);
+    };
+    const stop = () => {
+      connection?.abort();
+      connection = undefined;
+      clearTimeout(retry);
+      clearTimeout(queued);
+      queued = undefined;
+    };
+    const connect = () => {
+      if (connection || useAuthStore.getState().userId !== owner) return;
+      const current = new AbortController();
+      connection = current;
+      void listenForCareUpdates(owner, current.signal, () => {
+        retryDelay = 1000;
+        refresh();
+      }).catch(() => {
+        if (!current.signal.aborted) refresh();
+      }).finally(() => {
+        if (current.signal.aborted) return;
+        connection = undefined;
+        retry = setTimeout(connect, retryDelay);
+        retryDelay = Math.min(retryDelay * 2, 30_000);
+      });
+    };
+    const appState = AppState.addEventListener('change', state => {
+      if (state === 'active') { refresh(); connect(); }
+      else stop();
+    });
+    if (AppState.currentState === 'active' || AppState.currentState === null) connect();
+    return () => { stop(); appState.remove(); };
+  }, [owner, cache]);
+  return null;
+}

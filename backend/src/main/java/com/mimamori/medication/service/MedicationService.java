@@ -21,10 +21,13 @@ public class MedicationService {
     private final UserRepository users;
     private final FamilyRelationshipRepository links;
     private final ReminderService reminders;
+    private final com.mimamori.notification.service.CareUpdates updates;
     public MedicationService(MedicationRepository medications, MedicationScheduleRepository schedules,
-            MedicationLogRepository logs, UserRepository users, FamilyRelationshipRepository links, ReminderService reminders) {
+            MedicationLogRepository logs, UserRepository users, FamilyRelationshipRepository links, ReminderService reminders,
+            com.mimamori.notification.service.CareUpdates updates) {
         this.medications = medications; this.schedules = schedules; this.logs = logs;
         this.users = users; this.links = links; this.reminders = reminders;
+        this.updates = updates;
     }
 
     public MedicationDto createMedication(Long userId, CreateMedicationRequest request) {
@@ -38,6 +41,7 @@ public class MedicationService {
         medications.saveAndFlush(med);
         addSchedules(med, request);
         reminders.materialize(med.getId());
+        updates.changed(elderlyId);
         return MedicationDto.fromEntity(med);
     }
 
@@ -51,6 +55,7 @@ public class MedicationService {
         apply(med, request);
         addSchedules(med, request);
         reminders.materialize(medicationId);
+        updates.changed(med.getElderly().getId());
         return MedicationDto.fromEntity(med);
     }
 
@@ -119,6 +124,7 @@ public class MedicationService {
         dose.setTakenTime(status == MedicationStatus.TAKEN ? LocalDateTime.ofInstant(confirmed, ZoneId.of(dose.getMedication().getTimeZone())) : null);
         dose.setNotes(request.getNotes());
         reminders.cancelJob(dose.getOccurrenceId());
+        updates.changed(dose.getElderly().getId());
         return MedicationLogDto.fromEntity(dose);
     }
 
@@ -138,6 +144,7 @@ public class MedicationService {
         resolveElderlyId(userId, med.getElderly().getId());
         med.setIsActive(false);
         reminders.cancelUnconfirmed(medicationId);
+        updates.changed(med.getElderly().getId());
     }
 
     private Long resolveElderlyId(Long userId, Long targetId) {

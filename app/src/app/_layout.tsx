@@ -7,6 +7,7 @@ import {queryClient} from '../core/api/queryClient';
 import {useAuthStore} from '../core/auth/useAuthStore';
 import {useAccessibilityStore} from '../core/accessibility/useAccessibilityStore';
 import {ReminderRuntime} from '../core/notifications/ReminderRuntime';
+import {CareUpdatesRuntime} from '../core/notifications/CareUpdatesRuntime';
 import {useThemeStore} from '../core/theme/useTheme';
 export default function RootLayout() {
   const restore = useAuthStore(state=>state.restore);
@@ -15,5 +16,6 @@ export default function RootLayout() {
   return <SafeAreaProvider><QueryClientProvider client={queryClient}>
     <Stack screenOptions={{headerShown:false,animation:'none'}} />
     {ready && <ReminderRuntime />}
+    {ready && <CareUpdatesRuntime />}
   </QueryClientProvider></SafeAreaProvider>;
 }

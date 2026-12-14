@@ -24,24 +24,31 @@ import {FamilyLinks} from '../caregiver/FamilyLinks';
 import {Notice,LanguageControl} from '../../components/CareUI';
 import {useReminderStatus} from '../../core/notifications/runtime';
 import {useTranslation} from 'react-i18next';
-import { AVATAR_PRESETS, getAvatarSource } from '../../core/theme/avatar';
+import { AVATAR_PRESETS, CAREGIVER_AVATAR_PRESETS, getAvatarSource } from '../../core/theme/avatar';
 import {
   useAccessibilityStore,
   FONT_SIZE_OPTIONS,
   FontSizeLevel,
 } from '../../core/accessibility/useAccessibilityStore';
 
-export const ElderlyProfileScreen: React.FC = () => {
+export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void}> = ({onOpenFamily}) => {
   const tr=useOriginalLabels();
   const colors=useColors();
   const styles=buildStyles(colors);
 
-  const { user, logout, demoLogin, updateUser } = useSession();
+  const { user, userId, role, logout, demoLogin, updateUser, profile } = useSession();
+  const caregiver = role === 'CAREGIVER';
+  const defaultAvatar = caregiver ? CAREGIVER_AVATAR_PRESETS[0].id : 'watering';
+  const avatars = caregiver ? CAREGIVER_AVATAR_PRESETS : AVATAR_PRESETS;
   const { fontSizeLevel, setFontSizeLevel, fs } = useAccessibilityStore();
   const family=useFamily();
   const familyMembers=family.data?.filter(item=>item.status==='ACCEPTED') ?? [];
   const {t}=useTranslation();
   const reminders=useReminderStatus();
+  const notificationStatus = isRunningInExpoGo() ? 'previewNotifications' : reminders.status === 'ready'
+    ? 'notificationsReady' : caregiver
+      ? reminders.status === 'limited' ? 'caregiverNotificationsLimited' : 'caregiverNotificationsOff'
+      : reminders.status === 'limited' ? 'notificationsLimited' : 'notificationsOff';
   const [currentSubView, setCurrentSubView] = useState<'main' | 'displaySettings' | 'personalInfo' | 'securityPrivacy'>('main');
 
   // Accessibility & Display toggles (Screen 9)
@@ -52,8 +59,8 @@ export const ElderlyProfileScreen: React.FC = () => {
   const setDarkMode=(value:boolean)=>display.set({darkMode:value});
 
   // Form: Thông tin cá nhân
-  const form=useForm<{fullName:string;phone:string;emergencyPhone:string;selectedAvatarId:string}>({defaultValues:{fullName:user?.fullName??'',phone:user?.phone??'',emergencyPhone:user?.emergencyContact??'',selectedAvatarId:user?.avatarUrl??'watering'}});
-  const {fullName='',phone='',emergencyPhone='',selectedAvatarId='watering'}=useWatch({control:form.control});
+  const form=useForm<{fullName:string;phone:string;emergencyPhone:string;selectedAvatarId:string}>({defaultValues:{fullName:user?.fullName??'',phone:user?.phone??'',emergencyPhone:user?.emergencyContact??'',selectedAvatarId:user?.avatarUrl??defaultAvatar}});
+  const {fullName='',phone='',emergencyPhone='',selectedAvatarId=defaultAvatar}=useWatch({control:form.control});
   const setFullName=(value:string)=>form.setValue('fullName',value);
   const setPhone=(value:string)=>form.setValue('phone',value);
   const setEmergencyPhone=(value:string)=>form.setValue('emergencyPhone',value);
@@ -70,7 +77,7 @@ export const ElderlyProfileScreen: React.FC = () => {
   const [savingPassword, setSavingPassword] = useState(false);
 
   const {reset}=form;
-  useEffect(()=>{if(user)reset({fullName:user.fullName,phone:user.phone??'',emergencyPhone:user.emergencyContact??'',selectedAvatarId:user.avatarUrl??'watering'});},[user,reset]);
+  useEffect(()=>{if(user)reset({fullName:user.fullName,phone:user.phone??'',emergencyPhone:user.emergencyContact??'',selectedAvatarId:user.avatarUrl??defaultAvatar});},[user,reset,defaultAvatar]);
 
   const currentFontOption =
     FONT_SIZE_OPTIONS.find((o) => o.id === fontSizeLevel) || FONT_SIZE_OPTIONS[1];
@@ -93,16 +100,19 @@ export const ElderlyProfileScreen: React.FC = () => {
   // Handler: Lưu thông tin cá nhân
   const handleSaveProfile = async () => {
     if (!profileFields.safeParse(form.getValues()).success) {
-      Alert.alert(tr("Lưu ý"), tr("Vui lòng nhập họ và tên của cụ."));
+      Alert.alert(tr("Lưu ý"), t('invalidForm'));
       return;
     }
 
     try {
       setSavingProfile(true);
-      const saved=await careApi.saveProfile({fullName:fullName.trim(),phone:phone.trim(),emergencyContact:emergencyPhone.trim(),avatarUrl:selectedAvatarId});
+      const saved=await careApi.saveProfile({
+        fullName:fullName.trim(), phone:phone.trim(), avatarUrl:selectedAvatarId,
+        ...(caregiver ? {} : {emergencyContact:emergencyPhone.trim()}),
+      }, userId ?? undefined);
       updateUser(saved);
       {
-        Alert.alert(tr("Thành công"), tr("Thông tin cá nhân của cụ đã được lưu lại thành công!"));
+        Alert.alert(tr("Thành công"), t('saved'));
         setCurrentSubView('main');
       }
     } catch (err: unknown) {
@@ -318,14 +328,18 @@ export const ElderlyProfileScreen: React.FC = () => {
           <Text style={[styles.boxSubtitle, { fontSize: fs(12.5) }]}>{tr("Chọn hình đại diện thân thiện, dễ nhận diện:")}</Text>
 
           <View style={styles.avatarPickerRow}>
-            {AVATAR_PRESETS.map((preset) => {
+            {avatars.map((preset, index) => {
               const isSelected = selectedAvatarId === preset.id;
+              const label = caregiver ? t('avatarOption', {number: index + 1}) : tr(preset.label);
               return (
                 <TouchableOpacity
                   key={preset.id}
                   style={[styles.avatarPickItem, isSelected && styles.avatarPickItemActive]}
                   onPress={() => setSelectedAvatarId(preset.id)}
                   activeOpacity={0.7}
+                  accessibilityRole="radio"
+                  accessibilityLabel={label}
+                  accessibilityState={{selected: isSelected}}
                 >
                   <Image source={preset.source} style={styles.avatarPickImg} resizeMode="cover" />
                   {isSelected && (
@@ -340,7 +354,7 @@ export const ElderlyProfileScreen: React.FC = () => {
                       isSelected && styles.avatarPickLabelActive,
                     ]}
                   >
-                    {preset.label}
+                    {label}
                   </Text>
                 </TouchableOpacity>
               );
@@ -350,16 +364,16 @@ export const ElderlyProfileScreen: React.FC = () => {
 
         {/* Personal Details Form */}
         <View style={styles.cardBox}>
-          <Text style={[styles.boxTitle, { fontSize: fs(20) }]}>{tr("Hồ sơ người cao tuổi")}</Text>
+          <Text style={[styles.boxTitle, { fontSize: fs(20) }]}>{caregiver ? t('caregiverSettings') : tr("Hồ sơ người cao tuổi")}</Text>
 
           {/* Họ và tên */}
-          <Text style={[styles.fieldLabel, { fontSize: fs(13.5) }]}>{tr("Họ và tên của cụ *")}</Text>
+          <Text style={[styles.fieldLabel, { fontSize: fs(13.5) }]}>{t('fullName')}</Text>
           <View style={styles.inputWrap}>
             <Feather name="user" size={16} color={colors.primary} style={styles.inputPrefixIcon} />
             <TextInput
               style={[styles.textInput, { fontSize: fs(20) }]}
               placeholder={tr("Ví dụ: Nguyễn Văn Ba")}
-              accessibilityLabel={tr('Họ và tên *')}
+              accessibilityLabel={t('fullName')}
                   value={fullName}
               onChangeText={setFullName}
               placeholderTextColor={colors.textMuted}
@@ -381,7 +395,7 @@ export const ElderlyProfileScreen: React.FC = () => {
           </View>
 
           {/* Số điện thoại cụ */}
-          <Text style={[styles.fieldLabel, { fontSize: fs(13.5) }]}>{tr("Số điện thoại của cụ")}</Text>
+          <Text style={[styles.fieldLabel, { fontSize: fs(13.5) }]}>{t('phone')}</Text>
           <View style={styles.inputWrap}>
             <Feather name="phone" size={16} color={colors.primary} style={styles.inputPrefixIcon} />
             <TextInput
@@ -395,7 +409,7 @@ export const ElderlyProfileScreen: React.FC = () => {
             />
           </View>
 
-          {/* Số điện thoại khẩn cấp (Con cháu/Người thân) */}
+          {!caregiver && <>
           <Text style={[styles.fieldLabel, { fontSize: fs(13.5) }]}>{tr("Số điện thoại khẩn cấp (Con cái / Người thân)")}</Text>
           <View style={styles.inputWrap}>
             <Feather name="phone-call" size={16} color={colors.background === baseColors.background ? "#B83232" : colors.primary} style={styles.inputPrefixIcon} />
@@ -409,12 +423,13 @@ export const ElderlyProfileScreen: React.FC = () => {
               placeholderTextColor={colors.textMuted}
             />
           </View>
+          </>}
 
           {/* Vai trò */}
           <View style={styles.roleStaticRow}>
             <Text style={[styles.roleStaticLabel, { fontSize: fs(13) }]}>{tr("Vai trò trong hệ thống:")}</Text>
             <View style={styles.heroRolePill}>
-              <Text style={[styles.heroRoleText, { fontSize: fs(11.5) }]}>{tr("Người cao tuổi (ELDERLY)")}</Text>
+              <Text style={[styles.heroRoleText, { fontSize: fs(11.5) }]}>{caregiver ? t('caregiverRole') : tr("Người cao tuổi (ELDERLY)")}</Text>
             </View>
           </View>
 
@@ -422,7 +437,7 @@ export const ElderlyProfileScreen: React.FC = () => {
           <TouchableOpacity
             style={styles.primaryActionBtn}
             onPress={handleSaveProfile}
-            disabled={savingProfile}
+            disabled={savingProfile || !user}
             activeOpacity={0.8}
           >
             {savingProfile ? (
@@ -464,7 +479,7 @@ export const ElderlyProfileScreen: React.FC = () => {
 
           {/* Live Preview Card */}
           <View style={styles.livePreviewCard}>
-            <Text style={[styles.previewGreeting, { fontSize: fs(20) }]}>{tr("Xin chào ông/bà!")}{'\n'}{tr("Hôm nay ông/bà cảm thấy thế nào?")}</Text>
+             <Text style={[styles.previewGreeting, { fontSize: fs(20) }]}>{caregiver ? t('displayPreview') : tr("Xin chào ông/bà!") + '\n' + tr("Hôm nay ông/bà cảm thấy thế nào?")}</Text>
             <Text style={[styles.previewCurrentLabel, { fontSize: fs(12.5) }]}>{tr("Cỡ chữ hiện tại: ")}{tr(currentFontOption.label)}
             </Text>
           </View>
@@ -563,7 +578,7 @@ export const ElderlyProfileScreen: React.FC = () => {
         >
           <Feather name="settings" size={22} color={colors.primary} />
         </TouchableOpacity>
-        <Text style={[styles.screenHeaderTitle, { fontSize: fs(20) }]}>{tr("Hồ sơ")}</Text>
+         <Text style={[styles.screenHeaderTitle, { fontSize: fs(20) }]}>{caregiver ? t('accountSettings') : tr("Hồ sơ")}</Text>
         <View style={{ width: 38 }} />
       </View>
 
@@ -575,7 +590,7 @@ export const ElderlyProfileScreen: React.FC = () => {
           activeOpacity={0.8}
         >
           <Image
-            source={getAvatarSource(user?.avatarUrl || selectedAvatarId)}
+            source={getAvatarSource(user?.avatarUrl || selectedAvatarId, role)}
             style={styles.seniorPhotoImg}
             resizeMode="cover"
           />
@@ -585,10 +600,10 @@ export const ElderlyProfileScreen: React.FC = () => {
           <Text style={[styles.heroNameText, { fontSize: fs(20) }]}>
             {user?.fullName || fullName}
           </Text>
-          <Text style={[styles.heroUsernameText, { fontSize: fs(13.5) }]}>{tr("@")}{user?.username || 'BaNguyen'} {user?.phone ? `• ${user.phone}` : ''}
-          </Text>
+          {user && <Text style={[styles.heroUsernameText, { fontSize: fs(13.5) }]}>@{user.username} {user.phone}
+          </Text>}
           <View style={styles.heroRolePill}>
-            <Text style={[styles.heroRoleText, { fontSize: fs(11.5) }]}>{tr("Người cao tuổi")}</Text>
+            <Text style={[styles.heroRoleText, { fontSize: fs(11.5) }]}>{caregiver ? t('caregiverRole') : tr("Người cao tuổi")}</Text>
           </View>
         </View>
 
@@ -600,6 +615,12 @@ export const ElderlyProfileScreen: React.FC = () => {
           <Feather name="edit-2" size={15} color={colors.primary} />
         </TouchableOpacity>
       </View>
+      {profile.isError && <>
+        <Notice tone="danger" text={t('error')} />
+        <TouchableOpacity onPress={() => {void profile.refetch();}} accessibilityLabel={t('retry')}>
+          <Text>{t('retry')}</Text>
+        </TouchableOpacity>
+      </>}
 
       {/* Screen 8: Clean Menu List */}
       <View style={styles.menuCard}>
@@ -625,6 +646,7 @@ export const ElderlyProfileScreen: React.FC = () => {
         <TouchableOpacity
           style={styles.menuRowItem}
           onPress={() => {
+            if (onOpenFamily) { onOpenFamily(); return; }
             const count = familyMembers.length;
             Alert.alert(
               tr("Người thân kết nối chăm sóc"),
@@ -690,6 +712,7 @@ export const ElderlyProfileScreen: React.FC = () => {
           </View>
           <Feather name="chevron-right" size={18} color={colors.textMuted} />
         </TouchableOpacity>
+        {caregiver && <Notice text={t(notificationStatus)} />}
 
         {/* Item 5: Bảo mật & Quyền riêng tư (Tap to open Security & Password Form) */}
         <TouchableOpacity
@@ -715,7 +738,7 @@ export const ElderlyProfileScreen: React.FC = () => {
           onPress={() => {
             Alert.alert(
               tr("Trợ giúp & Hỗ trợ"),
-              tr("Nếu cụ cần hỗ trợ sử dụng ứng dụng hoặc khẩn cấp, vui lòng nhấn nút SOS hoặc liên hệ người thân.")
+              caregiver ? t('caregiverHelp') : tr("Nếu cụ cần hỗ trợ sử dụng ứng dụng hoặc khẩn cấp, vui lòng nhấn nút SOS hoặc liên hệ người thân.")
             );
           }}
           activeOpacity={0.7}
@@ -734,7 +757,7 @@ export const ElderlyProfileScreen: React.FC = () => {
       <TouchableOpacity
         style={styles.screen8LogoutBtn}
         onPress={() => {
-          Alert.alert(tr("Đăng xuất"), tr("Cụ có chắc chắn muốn đăng xuất tài khoản không?"), [
+          Alert.alert(tr("Đăng xuất"), t('signOutConfirm'), [
             { text: tr("Hủy bỏ"), style: 'cancel' },
             { text: tr("Đăng xuất"), style: 'destructive', onPress: () => logout() },
           ]);
@@ -744,10 +767,10 @@ export const ElderlyProfileScreen: React.FC = () => {
         <Text style={[styles.screen8LogoutBtnText, { fontSize: fs(20) }]}>{tr("Đăng xuất")}</Text>
       </TouchableOpacity>
 
-      <FamilyLinks />
-      <Notice text={t(isRunningInExpoGo() ? 'previewNotifications' : reminders.status === "ready" ? "notificationsReady" : reminders.status === "limited" ? "notificationsLimited" : "notificationsOff")} />
+      {!caregiver && <FamilyLinks />}
+      {!caregiver && <Notice text={t(notificationStatus)} />}
       {/* Discreet Demo Switcher */}
-      {process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && <View style={styles.demoSectionCard}>
+      {!caregiver && process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && <View style={styles.demoSectionCard}>
         <Text style={styles.demoSectionBadge}>{tr("DÀNH CHO HỘI ĐỒNG BẢO VỆ / THỬ NGHIỆM")}</Text>
         <Text style={[styles.demoSectionTitle, { fontSize: fs(13.5) }]}>{tr("Chuyển sang giao diện Người chăm sóc")}</Text>
         <TouchableOpacity
@@ -1029,11 +1052,13 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   // Avatar Picker
   avatarPickerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 16,
     marginTop: 4,
   },
   avatarPickItem: {
     alignItems: 'center',
+    maxWidth: '48%',
     padding: 8,
     borderRadius: 16,
     borderWidth: 2,
