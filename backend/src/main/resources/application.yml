@@ -46,7 +46,7 @@ spring:
     openai:
       api-key: ${GROQ_API_KEY:}
       base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
-      timeout: 4s
+      timeout: 15s
       max-retries: 1
       chat:
         options:
@@ -60,6 +60,14 @@ spring:
       on-http-codes: 429,500,502,503,504
 
 mimamori:
+  groq:
+    api-key: ${GROQ_API_KEY:}
+    vision-model: ${GROQ_VISION_MODEL:}
+  deepseek:
+    url: ${DEEPSEEK_URL:http://localhost:8001}
+    enabled: ${DEEPSEEK_ENABLED:true}
+    thinking-enabled: ${DEEPSEEK_THINKING_ENABLED:false}
+    read-timeout-seconds: ${DEEPSEEK_READ_TIMEOUT_SECONDS:65}
   jwt:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:900000}

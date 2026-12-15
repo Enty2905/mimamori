@@ -176,6 +176,15 @@ class RemediationIntegrationTest {
         assertEquals(1,care.history(e,c).size());
         var clip=care.history(e,c).getFirst();
         assertEquals(encoded,care.listen(e,c,clip.id()));
+        var textKey=UUID.randomUUID();
+        care.sendText(e,c,textKey,"Con an com chua?");
+        care.sendText(e,c,textKey,"Con an com chua?");
+        care.sendText(c,e,UUID.randomUUID(),"Con vua an xong a.");
+        var thread=care.messages(c,e);
+        assertEquals(3,thread.size());
+        assertEquals("VOICE",thread.get(0).kind());
+        assertEquals("TEXT",thread.get(1).kind());
+        assertEquals("Con an com chua?",thread.get(1).text());
         assertEquals("SPARSE",care.report(c,e).trend());
         assertEquals("SPARSE",care.report(c,e).medicationTrend());
         mvc.perform(get("/api/care/report/"+e).header("Authorization","Bearer "+caregiverToken)).andExpect(status().isOk());

@@ -28,6 +28,9 @@ public interface MedicationLogRepository extends JpaRepository<MedicationLog, Lo
     List<MedicationLog> findByMedicationId(Long medicationId);
     List<MedicationLog> findByElderlyIdAndScheduledAtBetweenOrderByScheduledAt(Long userId, java.time.Instant start, java.time.Instant end);
 
+    List<MedicationLog> findByElderlyIdAndCanceledFalseAndScheduledAtBetweenOrderByScheduledAtDesc(
+            Long elderlyId, java.time.Instant start, java.time.Instant end);
+
     List<MedicationLog> findByElderlyIdOrderByScheduledTimeDesc(Long elderlyId);
 
     List<MedicationLog> findByElderlyIdAndScheduledTimeBetweenOrderByScheduledTimeAsc(

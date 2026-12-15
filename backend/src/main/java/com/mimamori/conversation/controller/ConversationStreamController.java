@@ -22,7 +22,7 @@ public class ConversationStreamController {
     @PostMapping(value="/{id}/messages/stream",produces="text/event-stream;charset=UTF-8")
     public SseEmitter stream(@AuthenticationPrincipal Long userId,@PathVariable("id") Long id,@RequestBody ChatMessageRequest request){
         var turn=conversations.prepare(userId,id,request);
-        var emitter=new SseEmitter(15000L);
+        var emitter=new SseEmitter(25000L);
         if(turn.replay()!=null){try{emitter.send(SseEmitter.event().name("done").data(turn.replay()));emitter.complete();}catch(Exception ignored){emitter.complete();}return emitter;}
         if(!permits.tryAcquire()){conversations.cancel(turn);throw new com.mimamori.common.ApiException(429,"Companion is busy");}
         var released = new AtomicBoolean();

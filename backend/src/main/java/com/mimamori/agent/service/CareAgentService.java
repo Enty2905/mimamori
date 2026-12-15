@@ -10,6 +10,8 @@ import com.mimamori.medication.repository.MedicationLogRepository;
 import com.mimamori.notification.entity.AlertSeverity;
 import com.mimamori.notification.entity.AlertType;
 import com.mimamori.notification.service.AlertService;
+import com.mimamori.notification.service.CareUpdates;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.mimamori.userprofile.entity.User;
 import com.mimamori.userprofile.entity.UserRole;
 import com.mimamori.userprofile.repository.UserRepository;
@@ -31,6 +33,7 @@ public class CareAgentService {
     private final DailyCheckInRepository checkInRepository;
     private final AlertService alertService;
     private final DailySummaryRepository summaryRepository;
+    private CareUpdates updates;
 
     public CareAgentService(
             UserRepository userRepository,
@@ -46,6 +49,11 @@ public class CareAgentService {
         this.checkInRepository = checkInRepository;
         this.alertService = alertService;
         this.summaryRepository = summaryRepository;
+    }
+
+    @Autowired(required = false)
+    public void setCareUpdates(CareUpdates updates) {
+        this.updates = updates;
     }
 
     /**
@@ -74,12 +82,17 @@ public class CareAgentService {
 
         // 1. OBSERVE & ANALYZE: Missed Medications
         // A late-evening dose can first become overdue on the next calendar day.
+        boolean missedUpdated = false;
         for (MedicationLog log : logRepository.findOverdueForUpdate(elderlyId, now.toInstant().minusSeconds(3600))) {
             log.setStatus(MedicationStatus.MISSED);
+            missedUpdated = true;
             alertService.createAlert(elderlyId, AlertType.MISSED_MEDICATION, AlertSeverity.HIGH,
                     String.format("Bác %s chưa xác nhận uống thuốc '%s' lịch %s.",
                             elderly.getFullName(), log.getMedication().getName(), log.getScheduledTime()),
                     "MISSED_DOSE:" + log.getId());
+        }
+        if (missedUpdated && updates != null) {
+            updates.changed(elderlyId);
         }
         List<MedicationLog> todayLogs = logRepository.findByElderlyIdAndScheduledAtBetweenOrderByScheduledAt(
                 elderlyId, today.atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1)).stream().filter(log -> !log.isCanceled()).toList();

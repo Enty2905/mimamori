@@ -3,7 +3,9 @@ package com.mimamori.routine.service;
 import com.mimamori.common.ApiException;
 import com.mimamori.conversation.entity.DailyCheckIn;
 import com.mimamori.conversation.repository.DailyCheckInRepository;
+import com.mimamori.notification.service.CareUpdates;
 import com.mimamori.notification.service.NotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.mimamori.routine.dto.CareRoutineConfigRequest;
 import com.mimamori.routine.dto.CareRoutineLogDto;
 import com.mimamori.routine.dto.ConfirmCareRoutineRequest;
@@ -47,6 +49,7 @@ public class CareRoutineService {
     private final FamilyRelationshipRepository relationshipRepository;
     private final DailyCheckInRepository checkInRepository;
     private final NotificationService notificationService;
+    private CareUpdates updates;
 
     public CareRoutineService(
             CareRoutineRepository routineRepository,
@@ -61,6 +64,11 @@ public class CareRoutineService {
         this.relationshipRepository = relationshipRepository;
         this.checkInRepository = checkInRepository;
         this.notificationService = notificationService;
+    }
+
+    @Autowired(required = false)
+    public void setCareUpdates(CareUpdates updates) {
+        this.updates = updates;
     }
 
     public DailyRoutineOverviewDto getTodayRoutine(Long currentUserId, Long targetElderlyId) {
@@ -159,6 +167,7 @@ public class CareRoutineService {
 
         LocalDate today = LocalDate.now();
         List<CareRoutineLog> logs = reconcileTodayLogs(routine, elderly, today);
+        if (updates != null) updates.changed(elderlyId);
         return buildOverview(routine, elderlyId, today, logs);
     }
 
@@ -202,6 +211,7 @@ public class CareRoutineService {
         if (STATUS_COMPLETED.equals(nextStatus)) {
             notifyCaregivers(elderly, currentUserId, log);
         }
+        if (updates != null) updates.changed(elderlyId);
 
         return buildOverview(routine, elderlyId, routineDate, logs);
     }
@@ -235,6 +245,7 @@ public class CareRoutineService {
         updatedLogs.sort(Comparator.comparing(CareRoutineLog::getScheduledTime));
 
         notifyCaregivers(elderly, currentUserId, extraLog);
+        if (updates != null) updates.changed(elderlyId);
 
         return buildOverview(routine, elderlyId, today, updatedLogs);
     }

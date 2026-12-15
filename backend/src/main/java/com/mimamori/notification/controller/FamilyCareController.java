@@ -16,6 +16,7 @@ public class FamilyCareController {
     public FamilyCareController(FamilyCare care) { this.care=care; }
 
     public record Voice(@NotNull UUID clientId,@NotBlank @Size(max=1000000) String audio) {}
+    public record ChatText(@NotNull UUID clientId,@NotBlank @Size(max=1000) String text) {}
     public record Point(@NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
                         @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {}
 
@@ -38,6 +39,17 @@ public class FamilyCareController {
     @GetMapping("/voice/{peer}/{id}")
     public ApiResponse<String> listen(@AuthenticationPrincipal Long owner,@PathVariable long peer,@PathVariable long id) {
         return ApiResponse.ok(care.listen(owner,peer,id));
+    }
+
+    @GetMapping("/messages/{peer}")
+    public ApiResponse<List<FamilyCare.MessageItem>> messages(@AuthenticationPrincipal Long owner,@PathVariable long peer) {
+        return ApiResponse.ok(care.messages(owner,peer));
+    }
+
+    @PostMapping("/messages/{peer}")
+    public ApiResponse<Boolean> sendText(@AuthenticationPrincipal Long owner,@PathVariable long peer,@Valid @RequestBody ChatText body) {
+        care.sendText(owner,peer,body.clientId(),body.text());
+        return ApiResponse.ok(true);
     }
 
     @PostMapping("/position/{request}")

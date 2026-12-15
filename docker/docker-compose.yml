@@ -56,6 +56,16 @@ services:
     depends_on:
       - qdrant
 
+  deepseek:
+    build:
+      context: ../deepseek
+    restart: unless-stopped
+    environment:
+      PORT: "8001"
+      DEEPSEEK_CONFIG_PATH: /app/config.json
+    ports:
+      - "127.0.0.1:${DEEPSEEK_HOST_PORT:-18001}:8001"
+
   backend:
     build:
       context: ../backend
@@ -74,6 +84,8 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-}
       SPRING_AI_MODEL_CHAT: ${SPRING_AI_MODEL_CHAT:-none}
+      DEEPSEEK_URL: ${DEEPSEEK_URL:-http://deepseek:8001}
+      DEEPSEEK_ENABLED: ${DEEPSEEK_ENABLED:-true}
     ports:
       - "${BACKEND_HOST_PORT:-18080}:8080"
     depends_on:
@@ -82,6 +94,8 @@ services:
       redis:
         condition: service_healthy
       ai:
+        condition: service_started
+      deepseek:
         condition: service_started
 
 volumes:

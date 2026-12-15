@@ -125,6 +125,55 @@ public class FamilyCare {
         updates.changed(elder);
     }
 
+    public record MessageItem(String uid, String kind, long id, long sender, String text, Instant sent) {}
+
+    public List<MessageItem> messages(long owner, long peer) {
+        elder(owner, peer);
+        var items = db.query("""
+            SELECT uid, kind, id, sender, text_body, sent FROM (
+                SELECT CONCAT('TEXT:', id) AS uid, 'TEXT' AS kind, id, sender, text_body, sent
+                FROM family_messages
+                WHERE sent > NOW() - INTERVAL 7 DAY
+                  AND ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))
+                UNION ALL
+                SELECT CONCAT('VOICE:', id) AS uid, 'VOICE' AS kind, id, sender, NULL AS text_body, sent
+                FROM family_voice
+                WHERE sent > NOW() - INTERVAL 7 DAY
+                  AND ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))
+            ) combined
+            ORDER BY sent DESC, id DESC
+            LIMIT 60
+            """,
+            (r, i) -> new MessageItem(
+                r.getString(1),
+                r.getString(2),
+                r.getLong(3),
+                r.getLong(4),
+                r.getString(5),
+                r.getTimestamp(6).toInstant()
+            ),
+            owner, peer, peer, owner, owner, peer, peer, owner
+        );
+        Collections.reverse(items);
+        return items;
+    }
+
+    public void sendText(long owner, long peer, UUID client, String text) {
+        String trimmed = text == null ? "" : text.strip();
+        if (trimmed.isEmpty() || trimmed.length() > 1000) throw new ApiException(400, "Invalid message");
+        long elder = elder(owner, peer);
+        db.queryForObject("SELECT id FROM users WHERE id=? FOR UPDATE", Long.class, owner);
+        if (db.queryForObject("SELECT COUNT(*) FROM family_messages WHERE sender=? AND client_id=?", Integer.class, owner, client.toString()) > 0) return;
+        if (db.queryForObject("SELECT COUNT(*) FROM family_messages WHERE sender=? AND sent>NOW()-INTERVAL 1 HOUR", Integer.class, owner) >= 60)
+            throw new ApiException(429, "Message limit");
+        long caregiver = owner == elder ? peer : owner;
+        var link = links.findByCaregiverIdAndElderlyId(caregiver, elder).orElseThrow(() -> new ApiException(403, "Link required"));
+        db.update("INSERT INTO family_messages(relationship_id,sender,recipient,client_id,text_body) VALUES(?,?,?,?,?)",
+                link.getId(), owner, peer, client.toString(), trimmed);
+        notices.sendOnce(peer, "MESSAGE", null, "MSG:" + client);
+        updates.changed(elder);
+    }
+
     public record Position(double latitude,double longitude,Instant shared) {}
     public void share(long owner, UUID request, double lat, double lon) {
         String key = owner + ":SOS:" + request;
@@ -166,6 +215,7 @@ public class FamilyCare {
 
     @Scheduled(fixedDelay=600000)
     public void purge() {
+        db.update("DELETE FROM family_messages WHERE sent<=NOW()-INTERVAL 7 DAY");
         db.update("DELETE FROM family_voice WHERE sent<=NOW()-INTERVAL 7 DAY");
         db.update("DELETE FROM sos_position WHERE shared<=NOW()-INTERVAL 1 HOUR");
     }

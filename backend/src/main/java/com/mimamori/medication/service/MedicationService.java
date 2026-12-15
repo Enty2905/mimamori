@@ -129,7 +129,16 @@ public class MedicationService {
     }
 
     public List<MedicationLogDto> getHistory(Long userId, Long targetId) {
-        return logs.findByElderlyIdOrderByScheduledTimeDesc(resolveElderlyId(userId, targetId)).stream().filter(dose -> !dose.isCanceled()).limit(50).map(MedicationLogDto::fromEntity).toList();
+        Long elderlyId = resolveElderlyId(userId, targetId);
+        ZoneId zone = ZoneId.of(users.findById(elderlyId).orElseThrow().getTimeZone());
+        LocalDate today = LocalDate.now(zone);
+        Instant start = today.minusDays(29).atStartOfDay(zone).toInstant();
+        Instant end = today.plusDays(1).atStartOfDay(zone).toInstant().minusNanos(1);
+        return logs.findByElderlyIdAndCanceledFalseAndScheduledAtBetweenOrderByScheduledAtDesc(elderlyId, start, end)
+                .stream()
+                .limit(500)
+                .map(MedicationLogDto::fromEntity)
+                .toList();
     }
 
     public MedicationLogDto getDose(Long userId, Long id) {

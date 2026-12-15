@@ -49,15 +49,23 @@ public class CareUpdates {
     }
 
     private void signal(Set<Long> recipients) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void afterCommit() {
-                synchronized (clients) {
-                    for (Long id : recipients) {
-                        for (Client client : clients.getOrDefault(id, Set.of())) client.pending.offer(true);
-                    }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() {
+                    deliver(recipients);
                 }
+            });
+        } else {
+            deliver(recipients);
+        }
+    }
+
+    private void deliver(Set<Long> recipients) {
+        synchronized (clients) {
+            for (Long id : recipients) {
+                for (Client client : clients.getOrDefault(id, Set.of())) client.pending.offer(true);
             }
-        });
+        }
     }
 
     public SseEmitter subscribe(Long owner, Instant tokenExpiry) {
@@ -91,7 +99,7 @@ public class CareUpdates {
                 while (!client.closed && Instant.now().isBefore(expires)) {
                     long remaining = Duration.between(Instant.now(), expires).toMillis();
                     if (remaining <= 0) break;
-                    boolean changed = client.pending.poll(Math.min(remaining, 12_000), TimeUnit.MILLISECONDS) != null;
+                    boolean changed = client.pending.poll(Math.min(remaining, 10_000), TimeUnit.MILLISECONDS) != null;
                     if (!client.closed && Instant.now().isBefore(expires)) send(client, changed ? "changed" : "heartbeat");
                 }
             } catch (InterruptedException interrupted) {
