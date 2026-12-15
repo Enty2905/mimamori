@@ -1,5 +1,6 @@
 import { createInstance } from "i18next";
 import { friendsVi, friendsJa } from "../../features/friends/labels";
+import { callsVi, callsJa } from "../../features/calls/labels";
 import { initReactI18next } from "react-i18next";
 import { getLocales } from "expo-localization";
 import Storage from "expo-sqlite/kv-store";
@@ -7,6 +8,7 @@ const i18n = createInstance();
 
 const vi = {
   ...friendsVi,
+  ...callsVi,
   inboxTitle: "Tin nhắn",
   inboxTab: "Tin nhắn",
   profileShortcut: "Hồ sơ và cài đặt",
@@ -351,6 +353,7 @@ const vi = {
 };
 const ja: Record<keyof typeof vi, string> = {
   ...friendsJa,
+  ...callsJa,
   inboxTitle: "メッセージ",
   inboxTab: "トーク",
   profileShortcut: "プロフィールと設定",

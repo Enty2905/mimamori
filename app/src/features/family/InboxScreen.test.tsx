@@ -103,6 +103,7 @@ test("pins the guardian ahead of newer friends and uses separate friend text and
   expect(rows[1]).toHaveAccessibleName(/AA122/);
   await fireEvent.press(rows[1]);
   const input = await view.findByPlaceholderText("Nhập tin nhắn…");
+  expect(view.getByRole("button", { name: "Gọi video" })).toBeEnabled();
   await fireEvent.changeText(input, " Chào bạn ");
   await fireEvent.press(view.getByRole("button", { name: "Gửi tin nhắn" }));
   await waitFor(() =>
@@ -137,6 +138,7 @@ test("pins the guardian ahead of newer friends and uses separate friend text and
     view.getByRole("button", { name: "Quay lại tin nhắn" }),
   );
   await fireEvent.press(await view.findByText("Mai"));
+  expect(view.queryByRole("button", { name: "Gọi video" })).toBeNull();
   await waitFor(() =>
     expect(
       api.mock.calls.some(([path]) => path === "/api/care/messages/7"),

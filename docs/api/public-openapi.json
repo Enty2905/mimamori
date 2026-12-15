@@ -37,6 +37,96 @@
     "description" : "Endpoints for in-app reminders and notifications"
   } ],
   "paths" : {
+    "/api/video-calls/incoming" : {
+      "get" : {
+        "tags" : [ "video-call-controller" ],
+        "operationId" : "incoming",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListVideoInvite"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/video-calls/{id}/{action}" : {
+      "post" : {
+        "tags" : [ "video-call-controller" ],
+        "operationId" : "signal",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "action",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "POLL", "ACCEPT", "OFFER", "ANSWER", "CONNECTED", "END" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VideoSignal"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVideoState"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/video-calls/{peer}" : {
+      "post" : {
+        "tags" : [ "video-call-controller" ],
+        "operationId" : "invite",
+        "parameters" : [ {
+          "name" : "peer",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseVideoInvite"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/inbox/friends/{handle}/voice/{id}" : {
       "get" : {
         "tags" : [ "inbox-controller" ],
@@ -1420,6 +1510,101 @@
   },
   "components" : {
     "schemas" : {
+      "ApiResponseListVideoInvite" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VideoInvite"
+            }
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "VideoState" : {
+        "type" : "object",
+        "properties" : {
+          "stage" : {
+            "type" : "string",
+            "enum" : [ "RINGING", "ACCEPTED", "OFFER", "ANSWER", "CONNECTED", "ENDED" ]
+          },
+          "sdp" : {
+            "type" : "string"
+          },
+          "stun" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ApiResponseVideoState" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/VideoState"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "VideoSignal" : {
+        "type" : "object",
+        "properties" : {
+          "sdp" : {
+            "type" : "string",
+            "maxLength" : 50000,
+            "minLength" : 0
+          }
+        }
+      },
+      "VideoInvite" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "peer" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "ApiResponseVideoInvite" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/VideoInvite"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "ApiResponseString" : {
         "type" : "object",
         "properties" : {

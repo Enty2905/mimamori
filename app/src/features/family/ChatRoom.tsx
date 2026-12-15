@@ -12,6 +12,7 @@ import {
 import { Body, Notice } from "../../components/CareUI";
 import { useColors } from "../../core/theme/useTheme";
 import { VoiceBox } from "./VoiceBox";
+import { openCall } from "../calls/store";
 
 export function ChatRoom({
   owner,
@@ -60,6 +61,32 @@ export function ChatRoom({
         <Body accessibilityRole="header" numberOfLines={2} style={s.title}>
           {name}
         </Body>
+        {friend && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("videoCall")}
+            disabled={offline}
+            onPress={() =>
+              Alert.alert(t("videoCall") + " · " + name, t("videoNotice"), [
+                { text: t("cancel"), style: "cancel" },
+                {
+                  text: t("videoCall"),
+                  onPress: () => openCall({ owner, peer }),
+                },
+              ])
+            }
+            style={({ pressed }) => [
+              s.action,
+              { opacity: offline ? 0.35 : pressed ? 0.55 : 1 },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name="video-outline"
+              size={32}
+              color={colors.primary}
+            />
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("chatInfo")}

@@ -1,3 +1,4 @@
+import { useCall } from "../calls/store";
 import {
   useState,
   useEffect,
@@ -128,6 +129,10 @@ export function VoiceBox({
         .catch(() => {});
   }
   const cleanup = useEffectEvent(discard);
+  const calling = useCall((s) => !!s.current);
+  useEffect(() => {
+    if (calling && mode !== "draft" && mode !== "idle") cleanup();
+  }, [calling, mode]);
   useEffect(() => {
     if (denied) {
       cleanup();

@@ -27,3 +27,11 @@ Tính năng dành cho hai tài khoản có vai trò ELDERLY. Vai trò do hệ th
 3. B gửi chữ cho A. A ghi âm tối đa 30 giây, dừng và hủy để kiểm tra B không nhận được. Ghi lại, dừng và gửi. B phát lại bản ghi.
 4. Chỉ hiển thị 60 tin gần nhất trong 7 ngày của từng cuộc trò chuyện. Khi đang mở, luồng tin tải lại mỗi 2,5 giây. Hộp thư cập nhật mỗi 4 giây khi ở danh sách. Tin bạn bè không sử dụng kênh cảnh báo gia đình.
 5. Với tài khoản thử nghiệm, chặn hoặc hủy kết bạn. Xác nhận cả hai bên không còn truy cập cuộc trò chuyện. Lịch sử của cặp bạn này bị xóa và không phục hồi khi kết bạn lại. Tin gia đình được lưu riêng.
+
+## Gọi video giữa hai người bạn
+
+1. Dùng hai bản ứng dụng native đã build lại với WebRTC và cùng kết nối đến một tiến trình Spring Boot. Mở ứng dụng trên cả hai máy. Trong Tin nhắn, A chọn bạn B, chạm biểu tượng camera và xác nhận gọi.
+2. B kiểm tra mã bạn, thử từ chối rồi gọi lại. Khi nhận, cho phép camera và mic trên cả hai máy. Thử tắt và bật lại từng thiết bị, sau đó kết thúc. Thử đưa một máy xuống nền và kiểm tra máy kia thoát cuộc gọi.
+3. Thử lại khi B đang bận, khi B không trả lời trong 45 giây và khi quan hệ bạn bè bị thu hồi. Máy chủ kiểm tra quyền mỗi lượt trao đổi. Không gửi lời mời qua thông báo nền.
+
+Máy chủ chỉ giữ trạng thái và mô tả phiên WebRTC tạm thời trong RAM. Khởi động lại máy chủ sẽ ngắt phiên. Không ghi nội dung cuộc gọi hoặc SDP vào nhật ký. Hai thiết bị kết nối trực tiếp nên có thể thấy địa chỉ IP của nhau. Dùng HTTPS cho API. Biến môi trường VIDEO_STUN_URL mặc định là stun:stun.l.google.com:19302. Bản này chưa hỗ trợ chuyển tiếp qua TURN nên một số mạng di động hoặc mạng có tường lửa có thể không kết nối được.

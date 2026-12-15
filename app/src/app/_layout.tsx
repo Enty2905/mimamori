@@ -8,6 +8,7 @@ import {useAuthStore} from '../core/auth/useAuthStore';
 import {useAccessibilityStore} from '../core/accessibility/useAccessibilityStore';
 import {ReminderRuntime} from '../core/notifications/ReminderRuntime';
 import {StepRuntime} from '../features/steps/useStepCounter';
+import {VideoCallRuntime} from '../features/calls/VideoCallRuntime';
 import {CareUpdatesRuntime} from '../core/notifications/CareUpdatesRuntime';
 import {useThemeStore} from '../core/theme/useTheme';
 export default function RootLayout() {
@@ -19,5 +20,6 @@ export default function RootLayout() {
     {ready && <ReminderRuntime />}
     {ready && <CareUpdatesRuntime />}
     {ready && <StepRuntime />}
+    {ready && <VideoCallRuntime />}
   </QueryClientProvider></SafeAreaProvider>;
 }

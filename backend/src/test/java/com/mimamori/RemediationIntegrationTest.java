@@ -96,6 +96,46 @@ class RemediationIntegrationTest {
     @Autowired com.mimamori.friends.FriendsService friends;
 
     @Test
+    void videoCallsRequireConsentAndOngoingFriendship() throws Exception {
+        var other = user(UserRole.ELDERLY);
+        long a = elder.getId(), b = other.getId();
+        var near = new com.mimamori.friends.FriendsController.Discovery(-3456,15320,
+            com.mimamori.friends.FriendsController.Hobby.MUSIC);
+        friends.show(a, near);
+        friends.show(b, near);
+        var source = UUID.fromString(friends.circle(a).handle());
+        var target = UUID.fromString(friends.circle(b).handle());
+        String path = "/api/video-calls/";
+        String mine = "Bearer " + elderToken;
+        String theirs = "Bearer " + jwt.generateToken(b,other.getUsername(),"ELDERLY");
+        friends.act(a,target,com.mimamori.friends.FriendsController.Action.INVITE);
+        mvc.perform(post(path+target).header("Authorization",mine)).andExpect(status().isForbidden());
+        friends.act(b,source,com.mimamori.friends.FriendsController.Action.ACCEPT);
+        String id = data(mvc.perform(post(path+target).header("Authorization",mine)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(post(path+source).header("Authorization",theirs)).andExpect(status().isConflict());
+        assertEquals(source.toString(),data(mvc.perform(get(path+"incoming").header("Authorization",theirs))
+            .andReturn().getResponse().getContentAsString()).get(0).path("peer").asText());
+        String url = path+id+"/";
+        mvc.perform(post(url+"ACCEPT").header("Authorization",mine).contentType(MediaType.APPLICATION_JSON)
+            .content("{}")).andExpect(status().isConflict());
+        assertEquals("ACCEPTED",videoStep(url+"ACCEPT",theirs,"").path("stage").asText());
+        videoStep(url+"OFFER",mine,"v=0 offer");
+        assertEquals("ENDED",videoStep(url+"POLL","Bearer "+caregiverToken,"").path("stage").asText());
+        assertEquals("v=0 offer",videoStep(url+"POLL",theirs,"").path("sdp").asText());
+        videoStep(url+"ANSWER",theirs,"v=0 answer");
+        assertEquals("v=0 answer",videoStep(url+"POLL",mine,"").path("sdp").asText());
+        videoStep(url+"CONNECTED",mine,"");
+        friends.act(b,source,com.mimamori.friends.FriendsController.Action.BLOCK);
+        assertEquals("ENDED",videoStep(url+"POLL",mine,"").path("stage").asText());
+    }
+
+    private JsonNode videoStep(String url,String token,String sdp) throws Exception {
+        return data(mvc.perform(post(url).header("Authorization",token).contentType(MediaType.APPLICATION_JSON)
+            .content(body(Map.of("sdp",sdp)))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+
+    @Test
     void friendInboxPinsFamilyAndChecksMembershipForEveryMessage() throws Exception {
         var other = user(UserRole.ELDERLY);
         var stranger = user(UserRole.ELDERLY);

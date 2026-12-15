@@ -1,0 +1,43 @@
+export const callsVi = {
+  videoCall: "Gọi video",
+  videoIncoming: "Cuộc gọi video đến",
+  videoRinging: "Đang gọi…",
+  videoConnecting: "Đang kết nối…",
+  videoLive: "Đang trò chuyện",
+  videoNotice:
+    "Khi hai bên đồng ý, cuộc gọi sẽ dùng camera và mic. Kết nối trực tiếp có thể để lộ địa chỉ IP cho bạn gọi. Rời ứng dụng sẽ kết thúc cuộc gọi.",
+  videoAccept: "Nhận cuộc gọi",
+  videoReject: "Từ chối",
+  videoEnd: "Kết thúc",
+  videoMicOff: "Tắt mic",
+  videoMicOn: "Bật mic",
+  videoCamOff: "Tắt camera",
+  videoCamOn: "Bật camera",
+  videoBusy: "Người bạn gọi đang bận. Hãy thử lại sau.",
+  videoError: "Không kết nối được. Hãy kiểm tra mạng và thử lại.",
+  videoMedia:
+    "Cần quyền dùng camera và mic. Hãy kiểm tra cài đặt và dùng bản app mới nhất.",
+  videoEnded: "Cuộc gọi đã kết thúc.",
+  videoTimeout: "Không có người trả lời.",
+};
+export const callsJa: Record<keyof typeof callsVi, string> = {
+  videoCall: "ビデオ通話",
+  videoIncoming: "ビデオ通話の着信",
+  videoRinging: "呼び出し中…",
+  videoConnecting: "接続中…",
+  videoLive: "通話中",
+  videoNotice:
+    "双方の同意後、カメラとマイクを使います。直接接続するため相手にIPアドレスが伝わる場合があります。アプリを離れると通話が終了します。",
+  videoAccept: "応答する",
+  videoReject: "拒否する",
+  videoEnd: "終了する",
+  videoMicOff: "マイクをオフ",
+  videoMicOn: "マイクをオン",
+  videoCamOff: "カメラをオフ",
+  videoCamOn: "カメラをオン",
+  videoBusy: "相手は通話中です。後でもう一度お試しください。",
+  videoError: "接続できません。通信環境をご確認ください。",
+  videoMedia: "カメラとマイクの許可を確認し、最新版のアプリをご利用ください。",
+  videoEnded: "通話が終了しました。",
+  videoTimeout: "応答がありません。",
+};
