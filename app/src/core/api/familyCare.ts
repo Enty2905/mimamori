@@ -2,6 +2,15 @@ import { z } from "zod";
 import { requestData } from "./client";
 
 const clip = z.object({ id: z.number(), sender: z.number(), sent: z.string() });
+const familyMessage = z.object({
+  uid: z.string(),
+  kind: z.enum(["TEXT", "VOICE"]),
+  id: z.number(),
+  sender: z.number(),
+  text: z.string().nullable(),
+  sent: z.string(),
+});
+export type FamilyMessage = z.infer<typeof familyMessage>;
 const position = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
@@ -41,6 +50,14 @@ export function familyCare(sessionOwner: number) {
         "/api/care/voice/" + peer,
         z.literal(true),
         post({ clientId, audio }),
+      ),
+    messages: (peer: number) =>
+      requestData("/api/care/messages/" + peer, z.array(familyMessage), read),
+    sendText: (peer: number, clientId: string, text: string) =>
+      requestData(
+        "/api/care/messages/" + peer,
+        z.literal(true),
+        post({ clientId, text }),
       ),
     report: (peer: number) =>
       requestData("/api/care/report/" + peer, report, read),

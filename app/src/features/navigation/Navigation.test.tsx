@@ -29,9 +29,10 @@ test('switches every elderly tab and re-renders medication with the real selecti
   try {
     await fireEvent.press(view.getByRole('button', {name: 'Đếm bước đi'}));
     expect(push).toHaveBeenCalledWith('/steps');
-    await fireEvent.press(view.getAllByText('Điểm danh', {exact: true}).at(-1)!);
     await fireEvent.press(view.getByRole('button', {name: 'Ghi nhịp tim'}));
     expect(push).toHaveBeenCalledWith('/heart-rate');
+    await fireEvent.press(view.getAllByText('Điểm danh', {exact: true}).at(-1)!);
+    expect(view.queryByRole('button', {name: 'Ghi nhịp tim'})).toBeNull();
   } finally {
     push.mockRestore();
   }

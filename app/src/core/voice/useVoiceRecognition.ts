@@ -551,12 +551,27 @@ export function useVoiceRecognition(
 
         const uploadUri = uri.startsWith('/') ? `file://${uri}` : uri;
         const { ext, mimeType } = getAudioMimeType(uploadUri);
+        const filename = `voice_${Date.now()}.${ext}`;
         const formData = new FormData();
-        formData.append('audio', {
-          uri: uploadUri,
-          name: `voice_${Date.now()}.${ext}`,
-          type: mimeType,
-        } as unknown as Blob);
+        let filePart: unknown = null;
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const fsMod = require('expo-file-system') as typeof import('expo-file-system');
+          if (fsMod && typeof fsMod.File === 'function') {
+            filePart = new fsMod.File(uploadUri);
+          }
+        } catch {
+          filePart = null;
+        }
+        if (filePart) {
+          formData.append('audio', filePart as unknown as Blob, filename);
+        } else {
+          formData.append('audio', {
+            uri: uploadUri,
+            name: filename,
+            type: mimeType,
+          } as unknown as Blob);
+        }
 
         const abortController = new AbortController();
         uploadAbortRef.current = abortController;
@@ -592,9 +607,12 @@ export function useVoiceRecognition(
           if (cancelledRef.current || !mountedRef.current) {
             return;
           }
-          finishWithError(
-            err?.message || 'Không thể chuyển giọng nói thành văn bản. Ông/bà thử lại nhé.'
-          );
+          const rawMsg = String(err?.detail || err?.message || '').trim();
+          const friendly =
+            !rawMsg || rawMsg === 'REQUEST_FAILED' || rawMsg === 'NETWORK_UNAVAILABLE'
+              ? 'Không thể chuyển giọng nói thành văn bản. Ông/bà kiểm tra mạng và nói gần micro hơn rồi thử lại nhé.'
+              : rawMsg;
+          finishWithError(friendly);
         } finally {
           release();
           if (uploadAbortRef.current === abortController) {

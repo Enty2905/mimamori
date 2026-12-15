@@ -12,7 +12,7 @@ import { heartRateForm, heartRateSources, type HeartRateInput, type HeartRateSou
 import { addHeartRate, readHeartRatePage, removeHeartRate } from "./storage";
 
 const sourceLabels = { PHONE: "heartRatePhone", WATCH: "heartRateWatch", MONITOR: "heartRateMonitor", OTHER: "heartRateOther" } as const;
-type Draft = { bpm: string; source: HeartRateSource | null };
+type Draft = { bpm: string; systolic: string; diastolic: string; source: HeartRateSource | null };
 type Write = { kind: "save"; input: HeartRateInput } | { kind: "delete"; id: number };
 
 export function HeartRateScreen({ owner }: { owner: number }) {
@@ -23,7 +23,7 @@ export function HeartRateScreen({ owner }: { owner: number }) {
   const lock = useRef(false);
   const [feedback, setFeedback] = useState<"heartRateSaved" | "heartRateDeleted" | null>(null);
   const { control, handleSubmit, setError, reset, formState: { errors } } = useForm<Draft>({
-    defaultValues: { bpm: "", source: null },
+    defaultValues: { bpm: "", systolic: "", diastolic: "", source: null },
   });
 
   const history = useInfiniteQuery({
@@ -60,6 +60,8 @@ export function HeartRateScreen({ owner }: { owner: number }) {
       if (!result.success) {
         for (const issue of result.error.issues) {
           if (issue.path[0] === "bpm") setError("bpm", { type: "validate" });
+          if (issue.path[0] === "systolic") setError("systolic", { type: "validate" });
+          if (issue.path[0] === "diastolic") setError("diastolic", { type: "validate" });
           if (issue.path[0] === "source") setError("source", { type: "validate" });
         }
         return;
@@ -87,6 +89,22 @@ export function HeartRateScreen({ owner }: { owner: number }) {
             onBlur={field.onBlur} keyboardType="number-pad" editable={!write.isPending} error={!!errors.bpm} />
         )} />
         {errors.bpm && <Notice tone="danger" text={t("heartRateInvalid")} />}
+        <Body style={styles.emphasis}>{t("bloodPressureOptional")}</Body>
+        <View style={styles.bpRow}>
+          <View style={styles.bpCol}>
+            <Controller name="systolic" control={control} render={({ field }) => (
+              <Field label={t("systolicLabel")} value={field.value} onChangeText={field.onChange}
+                onBlur={field.onBlur} keyboardType="number-pad" editable={!write.isPending} error={!!errors.systolic} />
+            )} />
+          </View>
+          <View style={styles.bpCol}>
+            <Controller name="diastolic" control={control} render={({ field }) => (
+              <Field label={t("diastolicLabel")} value={field.value} onChangeText={field.onChange}
+                onBlur={field.onBlur} keyboardType="number-pad" editable={!write.isPending} error={!!errors.diastolic} />
+            )} />
+          </View>
+        </View>
+        {(errors.systolic || errors.diastolic) && <Notice tone="danger" text={t("bloodPressureInvalid")} />}
         <Controller name="source" control={control} render={({ field }) => (
           <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel={t("heartRateSource")}>
             <Body style={styles.emphasis}>{t("heartRateSource")}</Body>
@@ -129,6 +147,9 @@ export function HeartRateScreen({ owner }: { owner: number }) {
             return (
               <View key={entry.id} style={[styles.entry, { borderColor: colors.border, backgroundColor: colors.surface }]}>
                 <Body size={24} style={styles.emphasis}>{t("heartRateValue", { bpm: entry.bpm })}</Body>
+                {entry.systolic != null && entry.diastolic != null && (
+                  <Body>{t("bloodPressureValue", { sys: entry.systolic, dia: entry.diastolic })}</Body>
+                )}
                 <Body>{t(sourceLabels[entry.source])}</Body>
                 <Body style={{ color: colors.textSecondary }}>{t("heartRateSavedAt", { time })}</Body>
                 <Pressable accessibilityRole="button" accessibilityLabel={t("heartRateDeleteEntry", { bpm: entry.bpm, time })}
@@ -156,6 +177,8 @@ export function HeartRateScreen({ owner }: { owner: number }) {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   emphasis: { fontWeight: "700" },
+  bpRow: { flexDirection: "row", gap: 10 },
+  bpCol: { flex: 1 },
   options: { gap: 8 },
   option: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, borderWidth: 1.5, borderRadius: 12, padding: 12 },
   marker: { flexShrink: 0 },

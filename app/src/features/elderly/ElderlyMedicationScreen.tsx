@@ -1,12 +1,12 @@
 import {useOriginalLabels,adherenceLabel} from '../../core/localization/original';
 import {useColors} from '../../core/theme/useTheme';
 import {CareText as Text, CareTouchable as TouchableOpacity} from '../../components/CareText';
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   View,
-    StyleSheet,
+  StyleSheet,
   ScrollView,
-    ActivityIndicator,
+  ActivityIndicator,
   Modal,
   RefreshControl,
 } from 'react-native';
@@ -26,7 +26,57 @@ import { StatusBadge, BadgeVariant } from '../../components/StatusBadge';
 import { EmptyState } from '../../components/EmptyState';
 
 type MedicationLog = Dose;
+type HistoryStatusFilter = 'ALL' | 'UNTAKEN' | 'TAKEN' | 'SKIPPED';
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function getDoseDateKey(item: MedicationLog): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: item.timeZone || 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(item.scheduledAt));
+  } catch {
+    return item.scheduledTime ? item.scheduledTime.slice(0, 10) : '';
+  }
+}
+
+function getTodayKey(timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+}
+
+function buildLast30Days(timeZone: string) {
+  const todayKey = getTodayKey(timeZone);
+  const [y, m, d] = todayKey.split('-').map((n) => parseInt(n, 10));
+  const anchor = new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1, 12, 0, 0));
+  const days: { key: string; chipLabel: string; fullLabel: string }[] = [];
+  for (let i = 0; i < 30; i++) {
+    const dt = new Date(anchor.getTime() - i * 86_400_000);
+    const key = `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+    const shortDate = `${pad2(dt.getUTCDate())}/${pad2(dt.getUTCMonth() + 1)}`;
+    const fullLabel = `${shortDate}/${dt.getUTCFullYear()}`;
+    const chipLabel = i === 0 ? 'Hôm nay' : i === 1 ? 'Hôm qua' : shortDate;
+    days.push({ key, chipLabel, fullLabel });
+  }
+  return days;
+}
+
+function formatKeyToDisplayDate(key: string): string {
+  if (!key || key.length < 10) return key;
+  return `${key.slice(8, 10)}/${key.slice(5, 7)}/${key.slice(0, 4)}`;
+}
 
 export const ElderlyMedicationScreen: React.FC = () => {
   const tr=useOriginalLabels();
@@ -42,22 +92,76 @@ export const ElderlyMedicationScreen: React.FC = () => {
   const logs = today.data?.items ?? [];
   const historyLogs = history.data?.items ?? [];
   const [activeTab, setActiveTab] = useState<'today' | 'history'>('today');
+  const [selectedHistoryDate, setSelectedHistoryDate] = useState<string>('ALL');
+  const [selectedHistoryStatus, setSelectedHistoryStatus] = useState<HistoryStatusFilter>('ALL');
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const currentQuery = activeTab === 'today' ? today : history;
   const loading = currentQuery.isPending;
   const refreshing = currentQuery.isRefetching;
   const [modalVisible, setModalVisible] = useState(false);
   const onRefresh = () => {void currentQuery.refetch();};
 
-  const getStatusProps = (status: MedicationLog['status']) => {
-    switch (status) {
+  const historyTimeZone =
+    historyLogs[0]?.timeZone || logs[0]?.timeZone || session.user?.timeZone || 'Asia/Ho_Chi_Minh';
+
+  const last30Days = useMemo(() => buildLast30Days(historyTimeZone), [historyTimeZone]);
+
+  const historyByDay = useMemo(() => {
+    const map = new Map<string, { total: number; taken: number; untaken: number; skipped: number }>();
+    for (const item of historyLogs) {
+      const k = getDoseDateKey(item);
+      const entry = map.get(k) ?? { total: 0, taken: 0, untaken: 0, skipped: 0 };
+      entry.total += 1;
+      if (item.status === 'TAKEN') entry.taken += 1;
+      else if (item.status === 'SKIPPED') entry.skipped += 1;
+      else entry.untaken += 1;
+      map.set(k, entry);
+    }
+    return map;
+  }, [historyLogs]);
+
+  const historySummary = useMemo(() => {
+    let taken = 0;
+    let untaken = 0;
+    let skipped = 0;
+    for (const item of historyLogs) {
+      if (item.status === 'TAKEN') taken += 1;
+      else if (item.status === 'SKIPPED') skipped += 1;
+      else untaken += 1;
+    }
+    let daysWithUntaken = 0;
+    for (const entry of historyByDay.values()) {
+      if (entry.untaken > 0) daysWithUntaken += 1;
+    }
+    return { total: historyLogs.length, taken, untaken, skipped, daysWithUntaken };
+  }, [historyLogs, historyByDay]);
+
+  const filteredHistoryLogs = useMemo(() => {
+    return historyLogs.filter((item) => {
+      if (selectedHistoryDate !== 'ALL' && getDoseDateKey(item) !== selectedHistoryDate) return false;
+      if (selectedHistoryStatus === 'UNTAKEN') return item.status === 'PENDING' || item.status === 'MISSED';
+      if (selectedHistoryStatus === 'TAKEN') return item.status === 'TAKEN';
+      if (selectedHistoryStatus === 'SKIPPED') return item.status === 'SKIPPED';
+      return true;
+    });
+  }, [historyLogs, selectedHistoryDate, selectedHistoryStatus]);
+
+  const selectedDayStats = selectedHistoryDate !== 'ALL' ? historyByDay.get(selectedHistoryDate) : undefined;
+
+  const getStatusProps = (item: MedicationLog) => {
+    switch (item.status) {
       case 'TAKEN':
         return { label: 'Đã uống', variant: 'success' as BadgeVariant };
       case 'MISSED':
         return { label: 'Đã trễ giờ', variant: 'danger' as BadgeVariant };
       case 'SKIPPED':
         return { label: 'Bỏ qua', variant: 'neutral' as BadgeVariant };
-      default:
-        return { label: 'Chờ uống', variant: 'warning' as BadgeVariant };
+      default: {
+        const pastDue = Date.parse(item.scheduledAt) < Date.now() - 60_000;
+        return pastDue
+          ? { label: 'Chưa uống', variant: 'danger' as BadgeVariant }
+          : { label: 'Chờ uống', variant: 'warning' as BadgeVariant };
+      }
     }
   };
 
@@ -120,12 +224,28 @@ export const ElderlyMedicationScreen: React.FC = () => {
       {currentQuery.isError && <View style={{padding: 20}}><Notice tone="danger" text={tr("Không thể tải lịch thuốc. Vui lòng thử lại.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></View>}
       {currentQuery.data?.stale && <Notice tone="warning" text={tr("Đang xem lịch đã lưu. Chưa đồng bộ với máy chủ.")} />}
       {loading ? (
-        <View style={styles.centerLoading}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { fontSize: fs(14) }]}>{tr("Đang tải danh sách thuốc...")}</Text>
-        </View>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scrollWrap}
+          contentContainerStyle={styles.scrollList}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.centerLoading}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={[styles.loadingText, { fontSize: fs(14) }]}>{tr("Đang tải danh sách thuốc...")}</Text>
+          </View>
+          <MedicationManagement
+            elderlyId={targetId}
+            onExpandedChange={(expanded) => {
+              if (expanded) setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+            }}
+          />
+          <View style={{ height: 40 }} />
+        </ScrollView>
       ) : (
         <ScrollView
+          ref={scrollRef}
+          style={styles.scrollWrap}
           contentContainerStyle={styles.scrollList}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
           showsVerticalScrollIndicator={false}
@@ -154,7 +274,7 @@ export const ElderlyMedicationScreen: React.FC = () => {
               ) : (
                 <View style={styles.timelineList}>
                   {logs.map((item, index) => {
-                    const statusProps = getStatusProps(item.status);
+                    const statusProps = getStatusProps(item);
                     const isTaken = item.status === 'TAKEN';
                     const timeDisplay = doseTime(item.scheduledAt, item.timeZone);
 
@@ -220,46 +340,224 @@ export const ElderlyMedicationScreen: React.FC = () => {
               )}
             </>
           ) : (
-            // History Tab View
-            historyLogs.length === 0 ? (
-              <EmptyState
-                vectorIcon="clock"
-                title={tr("Chưa có lịch sử")}
-                description={tr("Các cữ thuốc đã uống hoặc đã qua sẽ được lưu trữ tự động tại đây.")}
-              />
-            ) : (
-              <View style={styles.historyList}>
-                {historyLogs.map((item) => {
-                  const statusProps = getStatusProps(item.status);
-                  const dateStr = item.scheduledTime ? item.scheduledTime.slice(0, 10) : '';
-                  const timeStr = doseTime(item.scheduledAt, item.timeZone);
-                  return (
-                    <View key={item.id} style={styles.historyItemCard}>
-                      <View style={styles.historyTopRow}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                          <Feather name="calendar" size={13} color={colors.textSecondary} style={{ marginRight: 5 }} />
-                          <Text style={[styles.historyDate, { fontSize: fs(13) }]}>
-                            {dateStr}{tr(" • ")}{timeStr}
-                          </Text>
-                        </View>
-                        <StatusBadge label={tr(statusProps.label)} variant={statusProps.variant} size="small" />
-                      </View>
-                      <Text style={[styles.historyMedName, { fontSize: fs(20) }]}>
-                        {item.medicationName}
-                      </Text>
-                      <Text style={[styles.historyDose, { fontSize: fs(13) }]}>{tr("Liều dùng: ")}{item.dosage}
-                      </Text>
-                    </View>
-                  );
-                })}
+            // History Tab View (30 days + Date & Status Filters)
+            <View style={styles.historyContainer}>
+              {/* 30-Day Adherence Overview & Filters */}
+              <View style={styles.historyFilterCard}>
+                <View style={styles.historyFilterTop}>
+                  <Text style={[styles.historyFilterHeading, { fontSize: fs(15) }]}>
+                    {tr('Theo dõi lịch sử 30 ngày qua')}
+                  </Text>
+                  <Text style={[styles.historyFilterStats, { fontSize: fs(12.5) }]}>
+                    {tr('Đã uống ')}{historySummary.taken}/{historySummary.total}{tr(' cữ')}
+                    {historySummary.untaken > 0 ? ` • ${historySummary.untaken} ${tr('chưa uống')}` : ''}
+                  </Text>
+                </View>
+
+                {/* Status filter pills */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChipsRow}>
+                  {([
+                    { key: 'ALL', label: `${tr('Tất cả')} (${historySummary.total})` },
+                    { key: 'UNTAKEN', label: `${tr('Chưa uống')} (${historySummary.untaken})` },
+                    { key: 'TAKEN', label: `${tr('Đã uống')} (${historySummary.taken})` },
+                    { key: 'SKIPPED', label: `${tr('Bỏ qua')} (${historySummary.skipped})` },
+                  ] as const).map((st) => {
+                    const active = selectedHistoryStatus === st.key;
+                    const isUntakenChip = st.key === 'UNTAKEN' && historySummary.untaken > 0;
+                    return (
+                      <TouchableOpacity
+                        key={st.key}
+                        style={[
+                          styles.statusFilterPill,
+                          active && styles.statusFilterPillActive,
+                          !active && isUntakenChip && styles.statusFilterPillAlert,
+                        ]}
+                        onPress={() => setSelectedHistoryStatus(st.key)}
+                        activeOpacity={0.75}
+                      >
+                        <Text
+                          style={[
+                            styles.statusFilterText,
+                            { fontSize: fs(12.5) },
+                            active && styles.statusFilterTextActive,
+                            !active && isUntakenChip && { color: colors.dangerText },
+                          ]}
+                        >
+                          {st.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                {/* 30-day date selector strip */}
+                <Text style={[styles.dateStripLabel, { fontSize: fs(12) }]}>
+                  {tr('Chọn ngày để kiểm tra (30 ngày gần nhất):')}
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dateStripRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.dateChip,
+                      selectedHistoryDate === 'ALL' && styles.dateChipActive,
+                    ]}
+                    onPress={() => setSelectedHistoryDate('ALL')}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={[
+                        styles.dateChipText,
+                        { fontSize: fs(12.5) },
+                        selectedHistoryDate === 'ALL' && styles.dateChipTextActive,
+                      ]}
+                    >
+                      {tr('30 ngày')}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {last30Days.map((day) => {
+                    const stats = historyByDay.get(day.key);
+                    const active = selectedHistoryDate === day.key;
+                    const hasUntaken = (stats?.untaken ?? 0) > 0;
+                    const allDone = (stats?.total ?? 0) > 0 && (stats?.untaken ?? 0) === 0;
+                    const dotColor = hasUntaken
+                      ? colors.dangerText
+                      : allDone
+                        ? colors.successText
+                        : colors.textMuted;
+                    return (
+                      <TouchableOpacity
+                        key={day.key}
+                        style={[
+                          styles.dateChip,
+                          active && styles.dateChipActive,
+                          !active && hasUntaken && styles.dateChipAlert,
+                        ]}
+                        onPress={() => setSelectedHistoryDate(active ? 'ALL' : day.key)}
+                        activeOpacity={0.75}
+                      >
+                        <View style={[styles.dayStatusDot, { backgroundColor: active ? colors.textInverse : dotColor }]} />
+                        <Text
+                          style={[
+                            styles.dateChipText,
+                            { fontSize: fs(12.5) },
+                            active && styles.dateChipTextActive,
+                          ]}
+                        >
+                          {day.chipLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                {selectedHistoryDate !== 'ALL' && (
+                  <View
+                    style={[
+                      styles.dayCheckBanner,
+                      {
+                        backgroundColor: !selectedDayStats || selectedDayStats.total === 0
+                          ? colors.surfaceWarm
+                          : selectedDayStats.untaken === 0
+                            ? colors.success
+                            : colors.danger,
+                        borderColor: !selectedDayStats || selectedDayStats.total === 0
+                          ? colors.borderLight
+                          : selectedDayStats.untaken === 0
+                            ? colors.successBorder
+                            : colors.dangerBorder,
+                      },
+                    ]}
+                  >
+                    <Feather
+                      name={
+                        !selectedDayStats || selectedDayStats.total === 0
+                          ? 'calendar'
+                          : selectedDayStats.untaken === 0
+                            ? 'check-circle'
+                            : 'alert-circle'
+                      }
+                      size={16}
+                      color={
+                        !selectedDayStats || selectedDayStats.total === 0
+                          ? colors.textSecondary
+                          : selectedDayStats.untaken === 0
+                            ? colors.successText
+                            : colors.dangerText
+                      }
+                      style={{ marginRight: 8 }}
+                    />
+                    <Text
+                      style={[
+                        styles.dayCheckBannerText,
+                        {
+                          fontSize: fs(13),
+                          color: !selectedDayStats || selectedDayStats.total === 0
+                            ? colors.textPrimary
+                            : selectedDayStats.untaken === 0
+                              ? colors.successText
+                              : colors.dangerText,
+                        },
+                      ]}
+                    >
+                      {!selectedDayStats || selectedDayStats.total === 0
+                        ? `${tr('Ngày')} ${formatKeyToDisplayDate(selectedHistoryDate)}: ${tr('Không có lịch uống thuốc.')}`
+                        : selectedDayStats.untaken === 0
+                          ? `${tr('Ngày')} ${formatKeyToDisplayDate(selectedHistoryDate)}: ${tr('Đã uống đủ thuốc')} (${selectedDayStats.taken}/${selectedDayStats.total} ${tr('cữ')}).`
+                          : `${tr('Ngày')} ${formatKeyToDisplayDate(selectedHistoryDate)}: ${selectedDayStats.taken}/${selectedDayStats.total} ${tr('đã uống')} • ${selectedDayStats.untaken} ${tr('cữ chưa uống')}.`}
+                    </Text>
+                  </View>
+                )}
               </View>
-            )
+
+              {filteredHistoryLogs.length === 0 ? (
+                <EmptyState
+                  vectorIcon="clock"
+                  title={historyLogs.length === 0 ? tr("Chưa có lịch sử") : tr("Không có cữ thuốc phù hợp bộ lọc")}
+                  description={
+                    historyLogs.length === 0
+                      ? tr("Các cữ thuốc trong 30 ngày gần nhất sẽ được lưu trữ tự động tại đây.")
+                      : tr("Thử đổi ngày hoặc trạng thái để xem toàn bộ lịch sử 30 ngày.")
+                  }
+                />
+              ) : (
+                <View style={styles.historyList}>
+                  {filteredHistoryLogs.map((item) => {
+                    const statusProps = getStatusProps(item);
+                    const dateStr = formatKeyToDisplayDate(getDoseDateKey(item));
+                    const timeStr = doseTime(item.scheduledAt, item.timeZone);
+                    return (
+                      <View key={item.id} style={styles.historyItemCard}>
+                        <View style={styles.historyTopRow}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
+                            <Feather name="calendar" size={13} color={colors.textSecondary} style={{ marginRight: 5 }} />
+                            <Text style={[styles.historyDate, { fontSize: fs(13) }]}>
+                              {dateStr}{tr(" • ")}{timeStr}
+                            </Text>
+                          </View>
+                          <StatusBadge label={tr(statusProps.label)} variant={statusProps.variant} size="small" />
+                        </View>
+                        <Text style={[styles.historyMedName, { fontSize: fs(18) }]}>
+                          {item.medicationName}
+                        </Text>
+                        <Text style={[styles.historyDose, { fontSize: fs(13) }]}>{tr("Liều dùng: ")}{item.dosage}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
           )}
+
+          <MedicationManagement
+            elderlyId={targetId}
+            onExpandedChange={(expanded) => {
+              if (expanded) setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+            }}
+          />
           <View style={{ height: 40 }} />
         </ScrollView>
       )}
-
-      <MedicationManagement elderlyId={targetId} />
 
       <Modal visible={modalVisible} onRequestClose={() => setModalVisible(false)} animationType="slide">
         <MedicationForm elderlyId={targetId} onClose={() => setModalVisible(false)} />
@@ -333,8 +631,12 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     color: colors.primary,
     fontWeight: '800',
   },
+  scrollWrap: {
+    flex: 1,
+  },
   scrollList: {
     paddingHorizontal: 18,
+    paddingBottom: 24,
   },
   centerLoading: {
     paddingVertical: 60,
@@ -578,6 +880,107 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   deleteLinkText: {
     color: colors.textMuted,
     fontWeight: '600',
+  },
+  historyContainer: {
+    gap: 12,
+  },
+  historyFilterCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    gap: 10,
+    ...shadows.subtle,
+  },
+  historyFilterTop: {
+    gap: 2,
+  },
+  historyFilterHeading: {
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  historyFilterStats: {
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  filterChipsRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  statusFilterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceWarm,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  statusFilterPillActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  statusFilterPillAlert: {
+    backgroundColor: colors.danger,
+    borderColor: colors.dangerBorder,
+  },
+  statusFilterText: {
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  statusFilterTextActive: {
+    color: colors.textInverse,
+  },
+  dateStripLabel: {
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  dateStripRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  dateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceWarm,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  dateChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  dateChipAlert: {
+    borderColor: colors.dangerBorder,
+    backgroundColor: colors.danger,
+  },
+  dayStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  dateChipText: {
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  dateChipTextActive: {
+    color: colors.textInverse,
+  },
+  dayCheckBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  dayCheckBannerText: {
+    flex: 1,
+    fontWeight: '700',
   },
   historyList: {
     gap: 12,

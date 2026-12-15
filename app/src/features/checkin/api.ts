@@ -6,7 +6,7 @@ const codes: Record<string, string> = {
   'Buồn': 'SAD', 'Buồn bã': 'SAD', 'Khỏe mạnh': 'GOOD', 'Rất khỏe': 'GOOD',
   'Đau nhức': 'PAIN', 'Chóng mặt': 'DIZZY', 'Ngủ rất ngon': 'GOOD',
   'Ngủ ngon': 'GOOD', 'Khó ngủ': 'POOR', 'Mất ngủ': 'INSOMNIA',
-  'Ăn rất ngon': 'GOOD', 'Ăn ngon': 'GOOD', 'Chán ăn': 'POOR',
+  'Ăn rất ngon': 'GOOD', 'Ăn ngon': 'GOOD', 'LESS': 'POOR', 'Chán ăn': 'POOR',
 };
 export async function submitCheckin(values: {mood: string; physicalHealth: string; sleepQuality: string; appetite: string; notes?: string}) {
   const data = await careApi.submitCheckin({ ...values,

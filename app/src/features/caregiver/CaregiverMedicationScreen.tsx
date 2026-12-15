@@ -46,7 +46,7 @@ import { EmptyState } from '../../components/EmptyState';
 type MainTabMode = 'schedule' | 'prescriptions' | 'conditions';
 type ScheduleSubMode = 'daily' | 'history';
 
-const RECENT_DAYS_COUNT = 7;
+const RECENT_DAYS_COUNT = 30;
 
 const startOfLocalDay = (date: Date): Date =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate());

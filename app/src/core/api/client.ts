@@ -16,8 +16,9 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
+    public readonly detail?: string,
   ) {
-    super(code);
+    super(detail || code);
     this.name = "ApiError";
   }
 }
@@ -70,7 +71,7 @@ async function wire(
   if (options.signal?.aborted) abort();
   options.signal?.addEventListener("abort", abort, { once: true });
   const { timeoutMs = 12_000, sessionOwner: _sessionOwner, ...request } = options;
-  const timer = setTimeout(abort, Math.max(1, Math.min(timeoutMs, 30_000)));
+  const timer = setTimeout(abort, Math.max(1, Math.min(timeoutMs, 75_000)));
   try {
     const headers = new Headers(options.headers);
     if (!headers.has("Accept")) headers.set("Accept", "application/json");
@@ -172,11 +173,12 @@ export async function apiClient<T = unknown>(
   const response = await apiResponse(endpoint, options);
   const decoded = await decode(response);
   if (!response.ok) {
-    const error = z.object({ code: z.string().optional() }).safeParse(decoded);
-    throw new ApiError(
-      response.status,
-      error.success ? error.data.code || "REQUEST_FAILED" : "REQUEST_FAILED",
-    );
+    const error = z
+      .object({ code: z.string().optional(), message: z.string().optional() })
+      .safeParse(decoded);
+    const code = error.success ? error.data.code || "REQUEST_FAILED" : "REQUEST_FAILED";
+    const detail = error.success ? error.data.message : undefined;
+    throw new ApiError(response.status, code, detail);
   }
   const result = responseSchema.parse(decoded);
   if (!result.success) throw new ApiError(response.status, "REQUEST_FAILED");

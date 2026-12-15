@@ -242,7 +242,7 @@ const QUESTIONS: Question[] = [
         cardActiveBg: '#FEFCE8',
       },
       {
-        id: 'POOR',
+        id: 'LESS',
         label: 'Ăn ít hơn ngày thường',
         desc: 'Ăn nửa bát, cảm thấy nhanh no',
         iconType: 'ionicons',
@@ -434,7 +434,6 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
           </View>
         ) : null}
 
-        <Button title={t('heartRateTitle')} variant="secondary" onPress={() => router.push('/heart-rate')} />
         {/* Primary Action Button: Về trang chủ */}
         <TouchableOpacity
           style={styles.screen7DoneBtn}
@@ -480,7 +479,6 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
         </View>
       </View>
 
-      {currentStep === 1 && <Button title={t('heartRateTitle')} variant="secondary" onPress={() => router.push('/heart-rate')} />}
       {currentStep === 1 && <Button title={t('voiceCheckin')} onPress={() => setVoiceMode(true)} />}
 
       {/* Options List with Dynamic Custom-Colored Icons & Matching Borders */}

@@ -91,8 +91,13 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
       {doses.isError && <View style={styles.sectionWrap}><Notice tone="danger" text={tr("Không thể tải lịch thuốc. Vui lòng thử lại.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></View>}
       {doses.data?.stale && <Notice tone="warning" text={tr("Đang xem lịch đã lưu. Chưa đồng bộ với máy chủ.")} />}
       {checkin.isError && <Notice tone="warning" text={tr("Chưa tải được điểm danh hôm nay.")} />}
-      <View style={styles.sectionWrap}>
-        <Button title={t("stepsTitle")} onPress={() => router.push("/steps")} variant="secondary" />
+      <View style={[styles.sectionWrap, { flexDirection: 'row', gap: 10 }]}>
+        <View style={{ flex: 1 }}>
+          <Button title={t("stepsTitle")} onPress={() => router.push("/steps")} variant="secondary" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title={t("heartRateTitle")} onPress={() => router.push("/heart-rate")} variant="secondary" />
+        </View>
       </View>
       {loading ? (
         <View style={styles.centerLoading}>

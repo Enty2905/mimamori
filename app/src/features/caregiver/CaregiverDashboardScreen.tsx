@@ -73,7 +73,7 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
         <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 210 }}>
           <Image
             source={require('../../../assets/images/mimamori-leaf-icon.png')}
-            style={{ width: 34, minHeight: 56, marginRight: 10 }}
+            style={{ width: 36, height: 36, marginRight: 10 }}
             resizeMode="contain"
           />
           <View style={{flex: 1, minWidth: 0}}>
@@ -184,9 +184,9 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
               {data?.todayCheckIn ? (
                 <>
                   <Text style={[styles.metricValue, { color: colors.successText }]}>{tr("Đã xong")}</Text>
-                  <Text style={styles.checkInDetailText} numberOfLines={1}>{tr("Tâm trạng: ")}{data.todayCheckIn.mood}
+                  <Text style={styles.checkInDetailText} numberOfLines={1}>{tr("Tâm trạng: ")}{signalLabel(data.todayCheckIn.mood)}
                   </Text>
-                  <Text style={styles.checkInDetailText} numberOfLines={1}>{tr("Thể trạng: ")}{data.todayCheckIn.physicalHealth}
+                  <Text style={styles.checkInDetailText} numberOfLines={1}>{tr("Thể trạng: ")}{signalLabel(data.todayCheckIn.physicalHealth)}
                   </Text>
                 </>
               ) : (
@@ -199,10 +199,18 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
           </View>
 
           {/* Today's Detailed Medication Schedule (Synchronized) */}
-          {data?.weeklyCheckins && <View style={styles.sectionCard}>
-            {selectedElderlyId && user && <Report peer={selectedElderlyId} owner={user.id}/>}
-            <WeeklyCheckinsCard key={selectedElderlyId} week={data.weeklyCheckins} />
-          </View>}
+          {data?.weeklyCheckins && (
+            <View style={styles.sectionCard}>
+              {selectedElderlyId && user && (
+                <View style={styles.reportBlock}>
+                  <Report peer={selectedElderlyId} owner={user.id} />
+                </View>
+              )}
+              <View style={selectedElderlyId && user ? styles.weeklyDividerBlock : undefined}>
+                <WeeklyCheckinsCard key={selectedElderlyId} week={data.weeklyCheckins} />
+              </View>
+            </View>
+          )}
           <View style={styles.sectionCard}>
             <View style={styles.sectionHeaderRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -268,7 +276,14 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
                 <View key={alert.id} style={styles.alertItem}>
                   <Feather name="alert-circle" size={20} color={colors.dangerText} style={styles.alertItemIcon} />
                   <View style={styles.alertItemCol}>
-                    <Text style={styles.alertItemTitle}>{alert.title}</Text>
+                    <Text style={styles.alertItemTitle}>
+                      {alert.title ||
+                        (alert.alertType === 'EMERGENCY'
+                          ? tr('Tín hiệu khẩn cấp SOS')
+                          : alert.alertType === 'MISSED_MEDICATION'
+                            ? tr('Quên lịch uống thuốc')
+                            : tr('Cảnh báo sức khỏe'))}
+                    </Text>
                     <Text style={styles.alertItemDesc}>{alert.description}</Text>
                   </View>
                 </View>
@@ -282,20 +297,34 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
               <View style={styles.summaryIconWrap}>
                 <Feather name="cpu" size={20} color={colors.primary} />
               </View>
-              <View>
+              <View style={styles.summaryTitleCol}>
                 <Text style={styles.summaryTitle}>{tr("Báo cáo thông minh từ Care Agent")}</Text>
                 <Text style={styles.summarySub}>{tr("Tổng hợp tự động hoạt động và sức khỏe")}</Text>
               </View>
             </View>
             <View style={styles.summaryContent}>
-              <Text style={styles.summaryText}>
-                <Text style={{ fontWeight: '700' }}>{tr("Điểm danh: ")}</Text>
-                {data?.recentSummary?.checkinSummary || (data?.todayCheckIn ? `Hôm nay tâm trạng ${signalLabel(data.todayCheckIn.mood)}, thể trạng ${signalLabel(data.todayCheckIn.physicalHealth)}, giấc ngủ ${signalLabel(data.todayCheckIn.sleepQuality)}.` : tr("Chưa hoàn thành điểm danh hôm nay."))}
-              </Text>
-              <Text style={[styles.summaryText, { marginTop: 8 }]}>
-                <Text style={{ fontWeight: '700' }}>{tr("Ghi chú AI: ")}</Text>
-                {data?.recentSummary?.aiHealthNote || tr("Gia đình hãy nhắc cụ uống đủ nước ấm và giữ ấm cơ thể trong ngày hôm nay.")}
-              </Text>
+              <View style={styles.summaryItemBlock}>
+                <View style={styles.summaryTagPill}>
+                  <Feather name="check-square" size={12} color={colors.primary} style={{ marginRight: 5 }} />
+                  <Text style={styles.summaryTagText}>{tr("Điểm danh")}</Text>
+                </View>
+                <Text style={styles.summaryText}>
+                  {data?.recentSummary?.checkinSummary ||
+                    (data?.todayCheckIn
+                      ? `Hôm nay tâm trạng ${signalLabel(data.todayCheckIn.mood)}, thể trạng ${signalLabel(data.todayCheckIn.physicalHealth)}, giấc ngủ ${signalLabel(data.todayCheckIn.sleepQuality)}.`
+                      : tr("Chưa hoàn thành điểm danh hôm nay."))}
+                </Text>
+              </View>
+              <View style={styles.summaryDivider} />
+              <View style={styles.summaryItemBlock}>
+                <View style={[styles.summaryTagPill, { backgroundColor: colors.primaryLight }]}>
+                  <Feather name="cpu" size={12} color={colors.primary} style={{ marginRight: 5 }} />
+                  <Text style={styles.summaryTagText}>{tr("Ghi chú AI")}</Text>
+                </View>
+                <Text style={styles.summaryText}>
+                  {data?.recentSummary?.aiHealthNote || tr("Gia đình hãy nhắc cụ uống đủ nước ấm và giữ ấm cơ thể trong ngày hôm nay.")}
+                </Text>
+              </View>
             </View>
           </View>
         </>
@@ -590,12 +619,21 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   },
   shieldIconWrap: {
     width: 48,
-    minHeight: 56,
+    height: 48,
     borderRadius: 24,
     backgroundColor: colors.success,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
+  },
+  reportBlock: {
+    marginBottom: 4,
+  },
+  weeklyDividerBlock: {
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
   },
   emptyAlertsText: {
     fontSize: 14,
@@ -649,13 +687,18 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     marginBottom: 12,
   },
   summaryIconWrap: {
-    width: 36,
-    minHeight: 56,
-    borderRadius: 18,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
+    marginRight: 12,
+    flexShrink: 0,
+  },
+  summaryTitleCol: {
+    flex: 1,
+    minWidth: 0,
   },
   summaryTitle: {
     fontSize: 15,
@@ -663,17 +706,42 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     color: colors.textPrimary,
   },
   summarySub: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.textSecondary,
+    marginTop: 2,
   },
   summaryContent: {
     backgroundColor: colors.surfaceWarm,
     padding: 14,
-    borderRadius: 14,
+    borderRadius: 16,
+    gap: 10,
+  },
+  summaryItemBlock: {
+    gap: 6,
+  },
+  summaryTagPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  summaryTagText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  summaryDivider: {
+    height: 1,
+    backgroundColor: colors.borderLight,
   },
   summaryText: {
-    fontSize: 13,
+    fontSize: 13.5,
+    lineHeight: 20,
     color: colors.textPrimary,
-
   },
 });

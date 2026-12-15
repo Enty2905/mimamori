@@ -1,20 +1,22 @@
 import { useState } from "react";
-import { View, Linking, Alert } from "react-native";
+import { View, Linking, Alert, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueries } from "@tanstack/react-query";
-import { Body, Button, Heading, Notice } from "../../components/CareUI";
+import { Feather } from "@expo/vector-icons";
+import { Body, Button, Notice } from "../../components/CareUI";
 import { useAuthStore } from "../../core/auth/useAuthStore";
-import { useConnection } from "../../core/notifications/CareUpdatesRuntime";
 import { familyCare } from "../../core/api/familyCare";
 import { careApi } from "../../core/api/careApi";
 import { useFamily } from "../caregiver/queries";
 import { VoiceBox } from "./VoiceBox";
+import { useColors } from "../../core/theme/useTheme";
+import { useAccessibilityStore } from "../../core/accessibility/useAccessibilityStore";
+import { CareText as Text } from "../../components/CareText";
 
 export function FamilyPanel({ selected }: { selected?: number }) {
   const { t } = useTranslation();
   const owner = useAuthStore((s) => s.userId);
   const senior = useAuthStore((s) => s.role === "ELDERLY");
-  const connected = useConnection((s) => s.connected);
   const family = useFamily();
   const [open, setOpen] = useState<number>();
   const alerts = useQuery({
@@ -30,30 +32,35 @@ export function FamilyPanel({ selected }: { selected?: number }) {
       (f) => f.status === "ACCEPTED" && (senior || selected === f.member.id),
     ) ?? [];
   const histories = useQueries({
-    queries: peers.map(({ member }) => ({
-      queryKey: ["voice", owner, member.id],
-      enabled: !!owner && !family.isError,
-      queryFn: () => familyCare(owner!).history(member.id),
-      gcTime: 0,
-    })),
+    queries: peers.map(({ member }) => {
+      const api = familyCare(owner!);
+      return {
+        queryKey: ["voice", owner, member.id],
+        enabled: !!owner && !family.isError,
+        queryFn: async () => {
+          if (typeof api.messages === "function") {
+            const list = await api.messages(member.id);
+            const last = list.at(-1);
+            return last ? [{ id: last.id, sender: last.sender, sent: last.sent, kind: last.kind, text: last.text }] : [];
+          }
+          return api.history(member.id);
+        },
+        gcTime: 0,
+      };
+    }),
   });
   if (!owner) return null;
   return (
     <View style={{ gap: 8 }}>
-      {sos && (
+      {sos && (sos.callStatus === "CALLING" || sos.callStatus === "UNREACHED") && (
         <Notice
           tone="warning"
           text={t(
-            sos.callStatus === "CALLING"
-              ? "claimed"
-              : sos.callStatus === "UNREACHED"
-                ? "missedCall"
-                : "waitingCall",
+            sos.callStatus === "CALLING" ? "claimed" : "missedCall",
             { name: sos.callOwnerName },
           )}
         />
       )}
-      <Body>{t(connected === owner ? "connectedCare" : "retryCare")}</Body>
       {senior && alerts.isError && (
         <Button title={t("reloadCare")} onPress={() => void alerts.refetch()} />
       )}
@@ -77,11 +84,14 @@ export function FamilyPanel({ selected }: { selected?: number }) {
               !histories[index].isError &&
               histories[index].data?.[0]?.sender === member.id && (
                 <Body>
-                  {t("lastVoice", {
-                    at: new Date(
-                      histories[index].data[0].sent,
-                    ).toLocaleString(),
-                  })}
+                  {(histories[index].data[0] as { kind?: string; text?: string | null }).kind === "TEXT" &&
+                  (histories[index].data[0] as { text?: string | null }).text
+                    ? `${member.fullName}: "${(histories[index].data[0] as { text?: string | null }).text}" · ${new Date(histories[index].data[0].sent).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                    : t("lastVoice", {
+                        at: new Date(
+                          histories[index].data[0].sent,
+                        ).toLocaleString(),
+                      })}
                 </Body>
               )}
             {open === member.id && <VoiceBox owner={owner} peer={member.id} />}
@@ -94,6 +104,8 @@ export function FamilyPanel({ selected }: { selected?: number }) {
 
 export function Report({ peer, owner }: { peer: number; owner: number }) {
   const { t } = useTranslation();
+  const colors = useColors();
+  const { fs } = useAccessibilityStore();
   const q = useQuery({
     queryKey: ["report", owner, peer],
     queryFn: () => familyCare(owner).report(peer),
@@ -101,21 +113,39 @@ export function Report({ peer, owner }: { peer: number; owner: number }) {
   });
   const r = q.data;
   return (
-    <View style={{ gap: 8 }}>
-      <Heading>{t("reportTitle")}</Heading>
-      {q.isPending && <Body>{t("careLoading")}</Body>}
+    <View style={reportStyles.wrap}>
+      <View style={reportStyles.headerRow}>
+        <View style={[reportStyles.iconWrap, { backgroundColor: colors.primaryLight }]}>
+          <Feather name="bar-chart-2" size={16} color={colors.primary} />
+        </View>
+        <Text style={[reportStyles.title, { color: colors.textPrimary, fontSize: Math.min(fs(16), 19) }]}>
+          {t("reportTitle")}
+        </Text>
+      </View>
+      {q.isPending && (
+        <Text style={[reportStyles.bodyText, { color: colors.textSecondary, fontSize: fs(13.5) }]}>
+          {t("careLoading")}
+        </Text>
+      )}
       {q.isError && (
         <Button title={t("reloadCare")} onPress={() => void q.refetch()} />
       )}
       {r && (
         <>
-          <Body>
-            {t("reportCounts", {
-              ...r,
-              at: new Date(q.dataUpdatedAt).toLocaleString(),
-            })}
-          </Body>
-          <Body>{r.due ? t("reportMeds", r) : t("noDue")}</Body>
+          <View style={[reportStyles.statsBox, { backgroundColor: colors.surfaceWarm, borderColor: colors.borderLight }]}>
+            <Text style={[reportStyles.bodyText, { color: colors.textPrimary, fontSize: fs(13.5) }]}>
+              {t("reportCounts", {
+                ...r,
+                at: new Date(q.dataUpdatedAt).toLocaleString(),
+              })}
+            </Text>
+            <View style={[reportStyles.medLine, { borderTopColor: colors.borderLight }]}>
+              <Feather name="check-circle" size={14} color={colors.primary} style={{ marginRight: 6 }} />
+              <Text style={[reportStyles.medText, { color: colors.textPrimary, fontSize: fs(13.5) }]}>
+                {r.due ? t("reportMeds", r) : t("noDue")}
+              </Text>
+            </View>
+          </View>
           {r.medicationTrend === "CHANGE" && (
             <Notice tone="warning" text={t("medChange", r)} />
           )}
@@ -128,6 +158,48 @@ export function Report({ peer, owner }: { peer: number; owner: number }) {
     </View>
   );
 }
+
+const reportStyles = StyleSheet.create({
+  wrap: {
+    gap: 10,
+  },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  iconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+  },
+  title: {
+    fontWeight: "800",
+    flex: 1,
+    minWidth: 0,
+  },
+  statsBox: {
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    gap: 8,
+  },
+  bodyText: {
+    lineHeight: 20,
+  },
+  medLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingTop: 8,
+    borderTopWidth: 1,
+  },
+  medText: {
+    fontWeight: "700",
+    flex: 1,
+  },
+});
 
 export function MapLink({ id, owner }: { id: number; owner: number }) {
   const { t } = useTranslation();

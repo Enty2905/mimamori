@@ -6,6 +6,8 @@ import { careApi } from "../../core/api/careApi";
 import "../../core/localization/i18n";
 
 const mockSend = jest.fn(async () => true);
+const mockSendText = jest.fn(async () => true);
+let mockMessages: Array<{ uid: string; kind: "TEXT" | "VOICE"; id: number; sender: number; text: string | null; sent: string }> = [];
 jest.mock("../../core/api/familyCare", () => ({
   familyCare: () => ({
     report: async () => ({
@@ -25,7 +27,9 @@ jest.mock("../../core/api/familyCare", () => ({
       priorSkipDays: 0,
     }),
     history: async () => [],
+    messages: async () => mockMessages,
     send: mockSend,
+    sendText: mockSendText,
   }),
 }));
 jest.mock("../../core/api/careApi", () => ({
@@ -102,6 +106,10 @@ test("shows accepted family only and sends a clip only after explicit confirmati
   await fireEvent.press(await v.findByText("Gửi lời nhắn"));
   expect(await v.findByText("Đã gửi lời nhắn.")).toBeTruthy();
   expect(mockSend).toHaveBeenCalledWith(2, expect.any(String), "sample");
+  await fireEvent.changeText(v.getByPlaceholderText("Nhắn tin cho người thân..."), "Mẹ ăn cơm chưa ạ?");
+  await fireEvent.press(v.getByText("Gửi tin nhắn"));
+  expect(await v.findByText("Đã gửi tin nhắn.")).toBeTruthy();
+  expect(mockSendText).toHaveBeenCalledWith(2, expect.any(String), "Mẹ ăn cơm chưa ạ?");
   await v.unmount();
   client.clear();
 });

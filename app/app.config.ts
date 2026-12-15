@@ -11,18 +11,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: "mimamori",
   userInterfaceStyle: "light",
   icon: "./assets/images/icon.png",
-  locales: {
+    locales: {
     vi: { ios: {
       NSLocationWhenInUseUsageDescription: "Chia sẻ vị trí một lần với gia đình khi cụ chọn gửi vị trí SOS.",
       NSMotionUsageDescription: "Mimamori dùng cảm biến chuyển động để đếm bước khi cụ đi bộ.",
-      NSMicrophoneUsageDescription: "Mimamori dùng mic để điểm danh hoặc ghi lời nhắn cho gia đình.",
+      NSMicrophoneUsageDescription: "Mimamori dùng mic để điểm danh, trò chuyện AI hoặc ghi lời nhắn cho gia đình.",
       NSSpeechRecognitionUsageDescription: "Mimamori chuyển lời nói thành câu trả lời để cụ kiểm tra trước khi gửi.",
+      NSCameraUsageDescription: "Mimamori AI cần quyền máy ảnh để chụp ảnh hộp thuốc hoặc đơn thuốc giúp cụ hỏi trợ lý AI.",
+      NSPhotoLibraryUsageDescription: "Mimamori AI cần quyền thư viện ảnh để cụ chọn ảnh hộp thuốc hoặc đơn thuốc gửi trợ lý AI.",
     } },
     ja: { ios: {
       NSLocationWhenInUseUsageDescription: "SOSで共有を選択した場合のみ現在地を一度家族に送ります。",
       NSMotionUsageDescription: "Mimamoriは、歩数を数えるために端末のモーションセンサーを使用します。",
-      NSMicrophoneUsageDescription: "体調記録や家族への音声メッセージにマイクを使用します。",
+      NSMicrophoneUsageDescription: "体調記録やAIとの会話、家族への音声メッセージにマイクを使用します。",
       NSSpeechRecognitionUsageDescription: "話した内容を確認できるように、音声を回答に変換します。",
+      NSCameraUsageDescription: "お薬の箱や処方箋を撮影してAIに質問するためにカメラを使用します。",
+      NSPhotoLibraryUsageDescription: "お薬の写真をライブラリから選択してAIに質問するために写真へアクセスします。",
     } },
   },
   ios: {
@@ -41,6 +45,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       ? "./google-services.json"
       : undefined,
     permissions: [
+      "CAMERA",
+      "RECORD_AUDIO",
       "POST_NOTIFICATIONS",
       "SCHEDULE_EXACT_ALARM",
       "RECEIVE_BOOT_COMPLETED",
@@ -62,6 +68,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ["expo-speech-recognition", {
       microphonePermission: "Mimamori uses the microphone when you record a check-in or a family voice message.",
       speechRecognitionPermission: "Mimamori turns your spoken check-in into answers for you to review.",
+    }],
+    ["expo-image-picker", {
+      photosPermission: "Mimamori AI cần quyền thư viện ảnh để cụ chọn ảnh hộp thuốc hoặc đơn thuốc.",
+      cameraPermission: "Mimamori AI cần quyền máy ảnh để cụ chụp ảnh hộp thuốc hoặc đơn thuốc.",
     }],
     "expo-asset",
     "expo-font",

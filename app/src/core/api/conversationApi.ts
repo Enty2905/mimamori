@@ -1,14 +1,19 @@
 import { z } from "zod";
 import { requestData, apiResponse } from "./client";
 import { consumeEventStream } from "./sse";
+
 const conversationSchema = z.object({ id: z.number(), title: z.string() });
 export const messageSchema = z.object({
   id: z.number(),
   sender: z.enum(["USER", "AI", "ASSISTANT", "SYSTEM"]),
   content: z.string(),
   createdAt: z.string(),
+  messageType: z.string().nullish(),
+  imageBase64: z.string().nullish(),
+  imageMimeType: z.string().nullish(),
 });
 export type ChatMessage = z.infer<typeof messageSchema>;
+
 export const conversationApi = {
   active: (signal?: AbortSignal) =>
     requestData("/api/conversations/active", conversationSchema, { signal }),
@@ -20,6 +25,15 @@ export const conversationApi = {
     requestData(`/api/conversations/${id}/messages`, messageSchema, {
       method: "POST",
       body: JSON.stringify({ content, requestId }),
+    }),
+  sendMedicineImage: (
+    id: number,
+    payload: { imageBase64: string; mimeType: string; content: string },
+  ) =>
+    requestData(`/api/conversations/${id}/medicine-image`, messageSchema, {
+      method: "POST",
+      timeoutMs: 65_000,
+      body: JSON.stringify(payload),
     }),
   stream: async (
     id: number,

@@ -348,9 +348,10 @@ export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void}> = ({on
                     </View>
                   )}
                   <Text
+                    numberOfLines={2}
                     style={[
                       styles.avatarPickLabel,
-                      { fontSize: fs(11.5) },
+                      { fontSize: fs(12) },
                       isSelected && styles.avatarPickLabelActive,
                     ]}
                   >
@@ -753,6 +754,8 @@ export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void}> = ({on
         </TouchableOpacity>
       </View>
 
+      {!caregiver && <FamilyLinks />}
+
       {/* Screen 8: Soft Red / Peach Pill Logout Button */}
       <TouchableOpacity
         style={styles.screen8LogoutBtn}
@@ -767,7 +770,6 @@ export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void}> = ({on
         <Text style={[styles.screen8LogoutBtnText, { fontSize: fs(20) }]}>{tr("Đăng xuất")}</Text>
       </TouchableOpacity>
 
-      {!caregiver && <FamilyLinks />}
       {!caregiver && <Notice text={t(notificationStatus)} />}
       {/* Discreet Demo Switcher */}
       {!caregiver && process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && <View style={styles.demoSectionCard}>
@@ -1053,42 +1055,47 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   avatarPickerRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16,
-    marginTop: 4,
+    justifyContent: 'space-between',
+    rowGap: 12,
+    marginTop: 8,
   },
   avatarPickItem: {
+    width: '48%',
     alignItems: 'center',
-    maxWidth: '48%',
-    padding: 8,
-    borderRadius: 16,
+    justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 8,
+    borderRadius: 18,
     borderWidth: 2,
-    borderColor: 'transparent',
+    borderColor: colors.borderLight,
+    backgroundColor: colors.surfaceWarm,
     position: 'relative',
   },
   avatarPickItemActive: {
     borderColor: colors.background === baseColors.background ? '#456B58' : colors.border,
-    backgroundColor: colors.background === baseColors.background ? '#E6EEE7' : colors.surfaceWarm,
+    backgroundColor: colors.background === baseColors.background ? '#E6EEE7' : colors.primaryLight,
   },
   avatarPickImg: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    marginBottom: 6,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    marginBottom: 8,
   },
   avatarCheckBadge: {
     position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.background === baseColors.background ? '#456B58' : colors.surfaceWarm,
+    top: 8,
+    right: 8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.background === baseColors.background ? '#456B58' : colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarPickLabel: {
     color: colors.textSecondary,
     fontWeight: '600',
+    textAlign: 'center',
   },
   avatarPickLabelActive: {
     color: colors.background === baseColors.background ? '#456B58' : colors.textPrimary,

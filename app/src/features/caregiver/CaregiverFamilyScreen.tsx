@@ -17,8 +17,9 @@ import { colors as baseColors, shadows } from '../../core/theme/colors';
 import { getAvatarSource } from '../../core/theme/avatar';
 import { useSession } from '../../core/auth/useSession';
 import {careApi} from '../../core/api/careApi';
-import {useFamily} from './queries';
+import {useFamily, useSelectedElderly} from './queries';
 import {FamilyLinks} from './FamilyLinks';
+import {FamilyPanel} from '../family/FamilyPanel';
 import {Notice,Button} from '../../components/CareUI';
 
 export const CaregiverFamilyScreen: React.FC = () => {
@@ -28,6 +29,7 @@ export const CaregiverFamilyScreen: React.FC = () => {
 
   const { user, logout, demoLogin } = useSession();
   const family=useFamily();
+  const selected = useSelectedElderly();
   const members=family.data ?? [];
   const loading=family.isPending;
   const [modalVisible, setModalVisible] = useState(false);
@@ -116,6 +118,7 @@ export const CaregiverFamilyScreen: React.FC = () => {
       </View>
 
       <FamilyLinks />
+      {selected.id && <View style={{ marginBottom: 16 }}><FamilyPanel selected={selected.id} /></View>}
       {/* Demo Role Switcher */}
       {process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && <View style={styles.sectionCard}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>

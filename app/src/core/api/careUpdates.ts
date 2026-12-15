@@ -11,14 +11,14 @@ export async function listenForCareUpdates(owner: number, signal: AbortSignal, r
   const abort = () => { void reader.cancel().catch(() => {}); };
   const parser = new SseParser();
   const decoder = new TextDecoder();
-  let timer = setTimeout(abort, 25_000);
+  let timer = setTimeout(abort, 15_000);
   signal.addEventListener('abort', abort, {once: true});
   try {
     while (!signal.aborted) {
       const {done, value} = await reader.read();
       if (done || signal.aborted) break;
       clearTimeout(timer);
-      timer = setTimeout(abort, 25_000);
+      timer = setTimeout(abort, 15_000);
       for (const event of parser.feed(decoder.decode(value, {stream: true}))) {
         if (event.event === 'ready' || event.event === 'changed') refresh();
       }

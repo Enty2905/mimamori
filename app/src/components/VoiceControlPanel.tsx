@@ -319,7 +319,7 @@ export const VoiceControlPanel: React.FC<VoiceControlPanelProps> = ({
             >
               <Feather
                 name="mic"
-                size={24}
+                size={22}
                 color={continuousMode ? '#FFFFFF' : colors.primary}
               />
             </TouchableOpacity>
@@ -340,23 +340,11 @@ export const VoiceControlPanel: React.FC<VoiceControlPanelProps> = ({
                 {pickingImage ? (
                   <ActivityIndicator size="small" color={colors.accentDark} />
                 ) : (
-                  <>
-                    <Feather
-                      name="camera"
-                      size={21}
-                      color={selectedImage ? colors.primaryDark : colors.accentDark}
-                    />
-                    <Text
-                      style={[
-                        styles.cameraBtnLabel,
-                        { fontSize: fs(10.5) },
-                        Boolean(selectedImage) && styles.cameraBtnLabelSelected,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      Ảnh
-                    </Text>
-                  </>
+                  <Feather
+                    name="camera"
+                    size={22}
+                    color={selectedImage ? colors.primaryDark : colors.accentDark}
+                  />
                 )}
               </TouchableOpacity>
             )}
@@ -745,38 +733,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   largeMicBtn: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: colors.primaryLight,
     borderWidth: 2,
     borderColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 4,
     ...shadows.subtle,
   },
   cameraBtn: {
-    width: 54,
-    height: 58,
-    borderRadius: 18,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     backgroundColor: colors.accentLight,
     borderWidth: 1.5,
     borderColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    marginBottom: 4,
     ...shadows.subtle,
   },
   cameraBtnSelected: {
     backgroundColor: colors.primaryLight,
     borderColor: colors.primary,
-  },
-  cameraBtnLabel: {
-    color: colors.accentDark,
-    fontWeight: '800',
-  },
-  cameraBtnLabelSelected: {
-    color: colors.primaryDark,
   },
   largeMicBtnActive: {
     backgroundColor: colors.primary,

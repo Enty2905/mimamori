@@ -10,6 +10,7 @@ export const useConnection = create<{ connected: number | null }>(() => ({
 }));
 export const careKeys = [
   "voice",
+  "familyChat",
   "report",
   "position",
   "family",
@@ -28,7 +29,9 @@ export function CareUpdatesRuntime() {
     let connection: AbortController | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let queued: ReturnType<typeof setTimeout> | undefined;
-    let retryDelay = 1000;
+    let fallbackPoll: ReturnType<typeof setInterval> | undefined;
+    let retryDelay = 800;
+
     const refresh = () => {
       if (queued !== undefined) return;
       queued = setTimeout(() => {
@@ -36,8 +39,26 @@ export function CareUpdatesRuntime() {
         if (useAuthStore.getState().userId !== owner) return;
         for (const key of careKeys)
           void cache.invalidateQueries({ queryKey: [key, owner] });
-      }, 150);
+      }, 100);
     };
+
+    const startFallbackPoll = () => {
+      if (fallbackPoll !== undefined) return;
+      fallbackPoll = setInterval(() => {
+        if (useAuthStore.getState().userId !== owner) return;
+        if (useConnection.getState().connected === owner) return;
+        for (const key of careKeys)
+          void cache.invalidateQueries({ queryKey: [key, owner] });
+      }, 3500);
+    };
+
+    const stopFallbackPoll = () => {
+      if (fallbackPoll !== undefined) {
+        clearInterval(fallbackPoll);
+        fallbackPoll = undefined;
+      }
+    };
+
     const stop = () => {
       useConnection.setState({ connected: null });
       connection?.abort();
@@ -45,27 +66,34 @@ export function CareUpdatesRuntime() {
       clearTimeout(retry);
       clearTimeout(queued);
       queued = undefined;
+      stopFallbackPoll();
     };
+
     const connect = () => {
       if (connection || useAuthStore.getState().userId !== owner) return;
       const current = new AbortController();
       connection = current;
       void listenForCareUpdates(owner, current.signal, () => {
         useConnection.setState({ connected: owner });
-        retryDelay = 1000;
+        retryDelay = 800;
         refresh();
       })
         .catch(() => {
-          if (!current.signal.aborted) refresh();
+          if (!current.signal.aborted) {
+            refresh();
+            startFallbackPoll();
+          }
         })
         .finally(() => {
           if (current.signal.aborted) return;
           useConnection.setState({ connected: null });
           connection = undefined;
+          startFallbackPoll();
           retry = setTimeout(connect, retryDelay);
-          retryDelay = Math.min(retryDelay * 2, 30_000);
+          retryDelay = Math.min(Math.round(retryDelay * 1.5), 5_000);
         });
     };
+
     const appState = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         refresh();

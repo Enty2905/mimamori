@@ -30,6 +30,7 @@ import { CaregiverFamilyScreen } from '../caregiver/CaregiverFamilyScreen';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { careApi } from '../../core/api/careApi';
+import { LiveCareBanner } from '../../core/notifications/LiveCareBanner';
 
 export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboard'}: {
   initialElderlyTab?: 'home'|'medication'|'companion'|'checkin'|'profile';
@@ -42,7 +43,12 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
 
   const insets = useSafeAreaInsets();
   const { role, userId, isAuthenticated, isLoading, checkAuth } = useSession();
-  const alerts = useQuery({queryKey: ['alerts', userId], enabled: userId !== null && role === 'CAREGIVER', queryFn: careApi.alerts});
+  const alerts = useQuery({
+    queryKey: ['alerts', userId],
+    enabled: userId !== null,
+    queryFn: careApi.alerts,
+    refetchInterval: 3000,
+  });
   const openAlerts = alerts.data?.filter(alert => !alert.isResolved).length ?? 0;
   const { fs } = useAccessibilityStore();
   const [elderlyTab, setElderlyTab] = useState<'home' | 'medication' | 'companion' | 'checkin' | 'profile'>(initialElderlyTab);
@@ -84,6 +90,20 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar style="dark" />
+
+      {/* Real-time simultaneous notifications banner */}
+      <LiveCareBanner
+        userId={userId}
+        role={role}
+        alerts={alerts.data}
+        onOpenTarget={(target) => {
+          if (isElderly) {
+            setElderlyTab(target === 'profile' ? 'profile' : 'home');
+          } else {
+            setCaregiverTab(target === 'alerts' ? 'alerts' : 'family');
+          }
+        }}
+      />
 
       {/* Main Content Area */}
       <View style={styles.content}>
@@ -232,15 +252,20 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
               onPress={() => setCaregiverTab('dashboard')}
               activeOpacity={0.7}
             >
-              <Feather
-                name="activity"
-                size={21}
-                color={caregiverTab === 'dashboard' ? colors.primary : colors.textSecondary}
-              />
+              <View style={styles.navIconWrap}>
+                <Feather
+                  name="activity"
+                  size={21}
+                  color={caregiverTab === 'dashboard' ? colors.primary : colors.textSecondary}
+                />
+              </View>
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 style={[
                   styles.navLabel,
-                  { fontSize: fs(11.5) },
+                  { fontSize: fs(11) },
                   caregiverTab === 'dashboard' && styles.navLabelActive,
                 ]}
               >{tr("Giám sát")}</Text>
@@ -255,21 +280,27 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
               accessibilityState={{selected: caregiverTab === 'alerts'}}
               accessibilityLabel={openAlerts > 0 ? t('openAlertCount', {count: openAlerts}) : tr("Cảnh báo")}
             >
-              <Feather
-                name="alert-triangle"
-                size={21}
-                color={caregiverTab === 'alerts' ? colors.primary : colors.textSecondary}
-              />
+              <View style={styles.navIconWrap}>
+                <Feather
+                  name="alert-triangle"
+                  size={21}
+                  color={caregiverTab === 'alerts' ? colors.primary : colors.textSecondary}
+                />
+                {openAlerts > 0 && (
+                  <View style={styles.alertDot} accessible={false} />
+                )}
+              </View>
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 style={[
                   styles.navLabel,
-                  { fontSize: fs(11.5) },
+                  { fontSize: fs(11) },
                   caregiverTab === 'alerts' && styles.navLabelActive,
                 ]}
               >{tr("Cảnh báo")}</Text>
-              {openAlerts > 0 ? <Text style={styles.alertCount} accessible={false}>
-                {openAlerts > 99 ? '99+' : openAlerts}
-              </Text> : caregiverTab === 'alerts' && <View style={styles.activeDot} />}
+              {caregiverTab === 'alerts' && <View style={styles.activeDot} />}
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -277,15 +308,20 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
               onPress={() => setCaregiverTab('medication')}
               activeOpacity={0.7}
             >
-              <MaterialCommunityIcons
-                name="pill"
-                size={22}
-                color={caregiverTab === 'medication' ? colors.primary : colors.textSecondary}
-              />
+              <View style={styles.navIconWrap}>
+                <MaterialCommunityIcons
+                  name="pill"
+                  size={22}
+                  color={caregiverTab === 'medication' ? colors.primary : colors.textSecondary}
+                />
+              </View>
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 style={[
                   styles.navLabel,
-                  { fontSize: fs(11.5) },
+                  { fontSize: fs(11) },
                   caregiverTab === 'medication' && styles.navLabelActive,
                 ]}
               >{tr("Lịch thuốc")}</Text>
@@ -297,15 +333,20 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
               onPress={() => setCaregiverTab('family')}
               activeOpacity={0.7}
             >
-              <Feather
-                name="users"
-                size={21}
-                color={caregiverTab === 'family' ? colors.primary : colors.textSecondary}
-              />
+              <View style={styles.navIconWrap}>
+                <Feather
+                  name="users"
+                  size={21}
+                  color={caregiverTab === 'family' ? colors.primary : colors.textSecondary}
+                />
+              </View>
               <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 style={[
                   styles.navLabel,
-                  { fontSize: fs(11.5) },
+                  { fontSize: fs(11) },
                   caregiverTab === 'family' && styles.navLabelActive,
                 ]}
               >{tr("Gia đình")}</Text>
@@ -314,8 +355,15 @@ export function MainShell({initialElderlyTab='home',initialCaregiverTab='dashboa
             <TouchableOpacity style={styles.navItem} onPress={() => setCaregiverTab('settings')} activeOpacity={0.7}
               accessibilityRole="tab" accessibilityLabel={t('accountSettings')}
               accessibilityState={{selected: caregiverTab === 'settings'}}>
-              <Feather name="settings" size={21} color={caregiverTab === 'settings' ? colors.primary : colors.textSecondary} />
-              <Text style={[styles.navLabel, {fontSize: fs(11.5)}, caregiverTab === 'settings' && styles.navLabelActive]}>
+              <View style={styles.navIconWrap}>
+                <Feather name="settings" size={21} color={caregiverTab === 'settings' ? colors.primary : colors.textSecondary} />
+              </View>
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
+                style={[styles.navLabel, {fontSize: fs(11)}, caregiverTab === 'settings' && styles.navLabelActive]}
+              >
                 {t('accountSettings')}
               </Text>
               {caregiverTab === 'settings' && <View style={styles.activeDot} />}
@@ -388,10 +436,19 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   },
   navItem: {
     flex: 1,
-    minHeight: 56,
+    minHeight: 54,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    paddingTop: 6,
+    paddingBottom: 4,
+    paddingHorizontal: 2,
+  },
+  navIconWrap: {
+    width: 28,
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    position: 'relative',
   },
   navIconText: {
     fontSize: 18,
@@ -413,9 +470,16 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     color: colors.primary,
     fontWeight: '800',
   },
-  alertCount: {
-    fontWeight: '800',
-    color: colors.dangerText,
+  alertDot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.dangerText,
+    borderWidth: 1.5,
+    borderColor: colors.surface,
   },
   activeDot: {
     width: 4,
