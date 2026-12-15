@@ -36,7 +36,11 @@ test('switches every elderly tab and re-renders medication with the real selecti
   } finally {
     push.mockRestore();
   }
-  for(const tab of ['Thuốc','Hồ sơ','AI','Điểm danh','Trang chủ','Thuốc']){
+  expect(view.getAllByRole('tab')).toHaveLength(5);
+  await fireEvent.press(view.getByRole('tab',{name:'Tin nhắn'}));
+  await fireEvent.press(view.getByRole('button',{name:'Hồ sơ và cài đặt'}));
+  expect(view.getByText('Thông tin cá nhân')).toBeTruthy();
+  for(const tab of ['Thuốc','AI','Điểm danh','Trang chủ','Thuốc']){
     const label=view.getAllByText(tab,{exact:true}).at(-1)!;
     await fireEvent.press(label);
   }
@@ -55,7 +59,8 @@ test('switches caregiver tabs after an owner change without retaining the prior 
   const view=await render(<SafeAreaProvider initialMetrics={{frame:{x:0,y:0,width:390,height:844},insets:{top:0,bottom:0,left:0,right:0}}}><QueryClientProvider client={queryClient}><MainShell /></QueryClientProvider></SafeAreaProvider>);
   const profileAlert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   try {
-    await fireEvent.press(view.getByRole('tab', {name:'Cài đặt'}));
+    expect(view.getAllByRole('tab')).toHaveLength(5);
+    await fireEvent.press(view.getByRole('button', {name:'Hồ sơ và cài đặt'}));
     expect(view.getByText('Người giám sát')).toBeTruthy();
     await fireEvent.press(view.getByText('Thông tin cá nhân'));
     expect(view.queryByLabelText('Số điện thoại khẩn cấp (Con cái / Người thân)')).toBeNull();

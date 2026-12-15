@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { View, Linking, Alert, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
-import { useQuery, useQueries } from "@tanstack/react-query";
+import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { Feather } from "@expo/vector-icons";
 import { Body, Button, Notice } from "../../components/CareUI";
+import { useConnection, careKeys } from "../../core/notifications/CareUpdatesRuntime";
 import { useAuthStore } from "../../core/auth/useAuthStore";
 import { familyCare } from "../../core/api/familyCare";
 import { careApi } from "../../core/api/careApi";
@@ -13,10 +14,21 @@ import { useColors } from "../../core/theme/useTheme";
 import { useAccessibilityStore } from "../../core/accessibility/useAccessibilityStore";
 import { CareText as Text } from "../../components/CareText";
 
-export function FamilyPanel({ selected }: { selected?: number }) {
+export function FamilyPanel({
+  selected,
+  medication,
+  checkinFailed,
+}: {
+  selected?: number;
+  medication?: "cached" | "failed";
+  checkinFailed?: boolean;
+}) {
+  const cache = useQueryClient();
+  const [retrying, setRetrying] = useState(false);
   const { t } = useTranslation();
   const owner = useAuthStore((s) => s.userId);
   const senior = useAuthStore((s) => s.role === "ELDERLY");
+  const connected = useConnection((s) => s.connected);
   const family = useFamily();
   const [open, setOpen] = useState<number>();
   const alerts = useQuery({
@@ -50,6 +62,38 @@ export function FamilyPanel({ selected }: { selected?: number }) {
     }),
   });
   if (!owner) return null;
+  const partial =
+    family.isError || (senior && alerts.isError) || medication || checkinFailed;
+  const local = process.env.EXPO_PUBLIC_LOCAL_PREVIEW === "true";
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await Promise.all(
+        careKeys.map(
+          (key) =>
+            cache.invalidateQueries(
+              { queryKey: [key, owner], refetchType: "active" },
+              { cancelRefetch: false },
+            ),
+        ),
+      );
+    } finally {
+      setRetrying(false);
+    }
+  };
+  const details = [
+    connected !== owner
+      ? t(local ? "usbDisconnected" : "retryCare")
+      : t("partialCare"),
+    medication === "cached"
+      ? t("cachedCare")
+      : medication === "failed"
+        ? t("missingMeds")
+        : "",
+    checkinFailed ? t("missingCheckin") : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <View style={{ gap: 8 }}>
       {sos && (sos.callStatus === "CALLING" || sos.callStatus === "UNREACHED") && (
@@ -61,12 +105,20 @@ export function FamilyPanel({ selected }: { selected?: number }) {
           )}
         />
       )}
-      {senior && alerts.isError && (
-        <Button title={t("reloadCare")} onPress={() => void alerts.refetch()} />
-      )}
-      {family.isError ? (
-        <Button title={t("reloadCare")} onPress={() => void family.refetch()} />
+      {partial ? (
+        <>
+          <Notice tone="warning" text={details} />
+          <Button
+            title={t("retry")}
+            busy={retrying}
+            variant="secondary"
+            onPress={() => void retry()}
+          />
+        </>
       ) : (
+        <Body>{t(connected === owner ? "connectedCare" : "retryCare")}</Body>
+      )}
+      {!family.isError &&
         peers.map(({ member }, index) => (
           <View key={member.id} style={{ gap: 8 }}>
             <Button
@@ -96,8 +148,7 @@ export function FamilyPanel({ selected }: { selected?: number }) {
               )}
             {open === member.id && <VoiceBox owner={owner} peer={member.id} />}
           </View>
-        ))
-      )}
+        ))}
     </View>
   );
 }

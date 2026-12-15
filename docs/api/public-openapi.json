@@ -37,6 +37,257 @@
     "description" : "Endpoints for in-app reminders and notifications"
   } ],
   "paths" : {
+    "/api/inbox/friends/{handle}/voice/{id}" : {
+      "get" : {
+        "tags" : [ "inbox-controller" ],
+        "operationId" : "listen",
+        "parameters" : [ {
+          "name" : "handle",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseString"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox/friends/{handle}" : {
+      "get" : {
+        "tags" : [ "inbox-controller" ],
+        "operationId" : "thread",
+        "parameters" : [ {
+          "name" : "handle",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListFriendMessage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox" : {
+      "get" : {
+        "tags" : [ "inbox-controller" ],
+        "operationId" : "inbox",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseListContact"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox/friends/{handle}/text" : {
+      "post" : {
+        "tags" : [ "inbox-controller" ],
+        "operationId" : "text",
+        "parameters" : [ {
+          "name" : "handle",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FriendText"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox/friends/{handle}/voice" : {
+      "post" : {
+        "tags" : [ "inbox-controller" ],
+        "operationId" : "voice",
+        "parameters" : [ {
+          "name" : "handle",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FriendVoice"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/friends" : {
+      "get" : {
+        "tags" : [ "friends-controller" ],
+        "operationId" : "circle",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseCircle"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/friends/{handle}/{action}" : {
+      "post" : {
+        "tags" : [ "friends-controller" ],
+        "operationId" : "act",
+        "parameters" : [ {
+          "name" : "handle",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "action",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "INVITE", "ACCEPT", "DECLINE", "CANCEL", "REMOVE", "BLOCK", "UNBLOCK", "HELLO" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/friends/visibility" : {
+      "put" : {
+        "tags" : [ "friends-controller" ],
+        "operationId" : "show",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Discovery"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBoolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete" : {
+        "tags" : [ "friends-controller" ],
+        "operationId" : "hide",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApiResponseBoolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users/me" : {
       "get" : {
         "tags" : [ "User Profile" ],
@@ -1169,6 +1420,237 @@
   },
   "components" : {
     "schemas" : {
+      "ApiResponseString" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "FriendVoice" : {
+        "type" : "object",
+        "properties" : {
+          "clientId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "audio" : {
+            "type" : "string",
+            "maxLength" : 1000000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "audio", "clientId" ]
+      },
+      "FriendText" : {
+        "type" : "object",
+        "properties" : {
+          "clientId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "text" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "clientId", "text" ]
+      },
+      "FriendMessage" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "sent" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseListFriendMessage" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FriendMessage"
+            }
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Contact" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string"
+          },
+          "handle" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "preview" : {
+            "type" : "string"
+          },
+          "lastSent" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseListContact" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Contact"
+            }
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "Neighbor" : {
+        "type" : "object",
+        "properties" : {
+          "handle" : {
+            "type" : "string"
+          },
+          "hobby" : {
+            "type" : "string",
+            "enum" : [ "WALK", "GARDEN", "MUSIC" ]
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "greeted" : {
+            "type" : "boolean"
+          },
+          "sent" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "Circle" : {
+        "type" : "object",
+        "properties" : {
+          "handle" : {
+            "type" : "string"
+          },
+          "hobby" : {
+            "type" : "string",
+            "enum" : [ "WALK", "GARDEN", "MUSIC" ]
+          },
+          "secondsLeft" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "people" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Neighbor"
+            }
+          }
+        }
+      },
+      "Discovery" : {
+        "type" : "object",
+        "properties" : {
+          "latCell" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 9000,
+            "minimum" : -9000
+          },
+          "lonCell" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 18000,
+            "minimum" : -18000
+          },
+          "hobby" : {
+            "type" : "string",
+            "enum" : [ "WALK", "GARDEN", "MUSIC" ]
+          }
+        },
+        "required" : [ "hobby", "latCell", "lonCell" ]
+      },
+      "ApiResponseCircle" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/Circle"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ApiResponseBoolean" : {
+        "type" : "object",
+        "properties" : {
+          "success" : {
+            "type" : "boolean"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "boolean"
+          },
+          "timestamp" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "UpdateProfileRequest" : {
         "type" : "object",
         "properties" : {

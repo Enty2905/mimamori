@@ -1,3 +1,6 @@
+import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { Button } from '../../components/CareUI';
 import {useOriginalLabels,checkinSummaryLabel} from '../../core/localization/original';
 import {useColors} from '../../core/theme/useTheme';
 import {CareText as Text, CareTouchable as TouchableOpacity} from '../../components/CareText';
@@ -8,11 +11,8 @@ import {
   ScrollView,
     ActivityIndicator,
   RefreshControl,
-  Image,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useTranslation } from 'react-i18next';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
 import { useSession } from '../../core/auth/useSession';
 import { useAccessibilityStore } from '../../core/accessibility/useAccessibilityStore';
@@ -20,18 +20,18 @@ import { useDoseList } from '../medication/queries';
 import { useTodayCheckin } from '../navigation/queries';
 import { DoseActions } from '../medication/DoseActions';
 import { doseTime } from '../../core/config/time';
-import { Notice, Button } from '../../components/CareUI';
 import {FamilyPanel} from '../family/FamilyPanel';
+import {TodaySteps} from '../steps/StepCounterScreen';
 import { SOSButton } from '../../components/SOSButton';
-import { getAvatarSource } from '../../core/theme/avatar';
+import { ProfileButton } from "../../components/ProfileButton";
 
 interface Props {
   onNavigateTab: (tab: 'home' | 'companion' | 'medication' | 'checkin' | 'profile') => void;
 }
 
 export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
-  const tr=useOriginalLabels();
   const { t } = useTranslation();
+  const tr=useOriginalLabels();
   const colors=useColors();
   const styles=buildStyles(colors);
 
@@ -67,37 +67,26 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
           {fontScale <= 1.2 && <Text style={[styles.greetingQuestion, { fontSize: fs(13) }]}>{tr("Hôm nay cụ cảm thấy thế nào ạ?")}</Text>}
         </View>
 
-        {/* Senior Photo Avatar Box */}
-        <TouchableOpacity
-          style={styles.seniorAvatarBox}
-          onPress={() => onNavigateTab('profile')}
-          activeOpacity={0.8}
-          accessibilityLabel={tr("Xem hồ sơ")}
-        >
-          <Image
-            source={getAvatarSource(user?.avatarUrl)}
-            style={styles.seniorAvatarImg}
-            resizeMode="cover"
-          />
-        </TouchableOpacity>
+        <ProfileButton onPress={() => onNavigateTab('profile')} />
       </View>
 
+      <View style={styles.sectionWrap}><TodaySteps /></View>
       {/* 2. Emergency SOS Access (Discrete, non-overlapping) */}
       <View style={styles.sosContainer}>
         <SOSButton ref={sos} />
       </View>
 
-      <View style={styles.sectionWrap}><FamilyPanel /></View>
-      {doses.isError && <View style={styles.sectionWrap}><Notice tone="danger" text={tr("Không thể tải lịch thuốc. Vui lòng thử lại.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></View>}
-      {doses.data?.stale && <Notice tone="warning" text={tr("Đang xem lịch đã lưu. Chưa đồng bộ với máy chủ.")} />}
-      {checkin.isError && <Notice tone="warning" text={tr("Chưa tải được điểm danh hôm nay.")} />}
-      <View style={[styles.sectionWrap, { flexDirection: 'row', gap: 10 }]}>
-        <View style={{ flex: 1 }}>
-          <Button title={t("stepsTitle")} onPress={() => router.push("/steps")} variant="secondary" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button title={t("heartRateTitle")} onPress={() => router.push("/heart-rate")} variant="secondary" />
-        </View>
+      <View style={styles.sectionWrap}>
+        <FamilyPanel
+          medication={doses.data?.stale ? "cached" : doses.isError ? "failed" : undefined}
+          checkinFailed={checkin.isError}
+        />
+      </View>
+      <View style={styles.sectionWrap}>
+        <Button title={t("heartRateTitle")} onPress={() => router.push("/heart-rate")} variant="secondary" />
+      </View>
+      <View style={styles.sectionWrap}>
+        <Button title={t("nearbyTitle")} onPress={() => router.push("/friends")} variant="secondary" />
       </View>
       {loading ? (
         <View style={styles.centerLoading}>
@@ -340,22 +329,6 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   },
   greetingQuestion: {
     color: colors.textSecondary,
-  },
-  seniorAvatarBox: {
-    width: 56,
-    height: 56,
-    borderRadius: 24,
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1.5,
-    borderColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    ...shadows.subtle,
-  },
-  seniorAvatarImg: {
-    width: '100%',
-    height: '100%',
   },
   sosContainer: {
     marginBottom: 16,

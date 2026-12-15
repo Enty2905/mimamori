@@ -9,6 +9,7 @@ export const useConnection = create<{ connected: number | null }>(() => ({
   connected: null,
 }));
 export const careKeys = [
+  "inbox",
   "voice",
   "familyChat",
   "report",

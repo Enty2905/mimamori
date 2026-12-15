@@ -78,6 +78,8 @@ function formatKeyToDisplayDate(key: string): string {
   return `${key.slice(8, 10)}/${key.slice(5, 7)}/${key.slice(0, 4)}`;
 }
 
+const EMPTY_LOGS: MedicationLog[] = [];
+
 export const ElderlyMedicationScreen: React.FC = () => {
   const tr=useOriginalLabels();
   const colors=useColors();
@@ -89,8 +91,8 @@ export const ElderlyMedicationScreen: React.FC = () => {
   const targetId = session.role === 'CAREGIVER' ? selected.id : session.userId ?? undefined;
   const today = useDoseList('today', targetId);
   const history = useDoseList('history', targetId);
-  const logs = today.data?.items ?? [];
-  const historyLogs = history.data?.items ?? [];
+  const logs = today.data?.items ?? EMPTY_LOGS;
+  const historyLogs = history.data?.items ?? EMPTY_LOGS;
   const [activeTab, setActiveTab] = useState<'today' | 'history'>('today');
   const [selectedHistoryDate, setSelectedHistoryDate] = useState<string>('ALL');
   const [selectedHistoryStatus, setSelectedHistoryStatus] = useState<HistoryStatusFilter>('ALL');

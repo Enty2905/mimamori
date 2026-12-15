@@ -11,7 +11,6 @@ import {
   ScrollView,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/CareUI';
 import { colors as baseColors, shadows } from '../../core/theme/colors';

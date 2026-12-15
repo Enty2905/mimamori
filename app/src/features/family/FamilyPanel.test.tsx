@@ -113,3 +113,31 @@ test("shows accepted family only and sends a clip only after explicit confirmati
   await v.unmount();
   client.clear();
 });
+
+test("one retry recovers family and alerts together after losing the server", async () => {
+  useAuthStore.setState({ userId: 1, role: "ELDERLY" });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const family = jest.mocked(careApi.family);
+  const alerts = jest.mocked(careApi.alerts);
+  family
+    .mockClear()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue([]);
+  alerts
+    .mockClear()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue([]);
+  const v = await render(
+    <QueryClientProvider client={client}>
+      <FamilyPanel medication="cached" checkinFailed />
+    </QueryClientProvider>,
+  );
+  expect(await v.findByText(/Đang hiển thị lịch thuốc đã lưu/)).toBeTruthy();
+  await fireEvent.press(v.getByRole("button", { name: "Thử lại" }));
+  expect(family).toHaveBeenCalledTimes(2);
+  expect(alerts).toHaveBeenCalledTimes(2);
+  await v.unmount();
+  client.clear();
+});

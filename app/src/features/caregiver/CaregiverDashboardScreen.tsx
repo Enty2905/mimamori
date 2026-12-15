@@ -1,3 +1,4 @@
+import { ProfileButton } from "../../components/ProfileButton";
 import {useOriginalLabels,signalLabel} from '../../core/localization/original';
 import {useColors} from '../../core/theme/useTheme';
 import {CareText as Text, CareTouchable as TouchableOpacity} from '../../components/CareText';
@@ -23,7 +24,7 @@ import {FamilyPanel,Report} from '../family/FamilyPanel';
 import { WeeklyCheckinsCard } from './WeeklyCheckinsCard';
 
 interface Props {
-  onNavigateTab: (tab: 'dashboard' | 'alerts' | 'family' | 'medication') => void;
+  onNavigateTab: (tab: 'dashboard' | 'alerts' | 'family' | 'medication' | 'settings') => void;
 }
 
 export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => {
@@ -57,7 +58,13 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
     }
   };
 
-  if(overview.isError || selected.family.isError) return <View style={styles.container}><Notice tone="danger" text={tr('Không thể tải dữ liệu người thân.')} /><Button title={tr('Thử lại')} onPress={onRefresh} /></View>;
+  if (overview.isError || selected.family.isError) return (
+    <View style={styles.container}>
+      <View style={{alignSelf:'flex-end'}}><ProfileButton onPress={()=>onNavigateTab('settings')}/></View>
+      <Notice tone="danger" text={tr('Không thể tải dữ liệu người thân.')} />
+      <Button title={tr('Thử lại')} onPress={onRefresh} />
+    </View>
+  );
   const statusVisual = getStatusVisuals(data?.careStatus);
   const adherencePercent = data?.medicationAdherence == null ? null : Math.round(data.medicationAdherence * 100);
 
@@ -70,7 +77,7 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
     >
       {/* Caregiver Welcome Bar */}
       <View style={styles.topHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 210 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
           <Image
             source={require('../../../assets/images/mimamori-leaf-icon.png')}
             style={{ width: 36, height: 36, marginRight: 10 }}
@@ -81,10 +88,10 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
             <Text style={styles.caregiverName}>{tr("Chào ")}{user?.fullName || tr("Người chăm sóc")}</Text>
           </View>
         </View>
-        <TouchableOpacity style={styles.refreshPill} onPress={onRefresh} activeOpacity={0.7}>
-          <Feather name="refresh-cw" size={13} color={colors.primary} style={{ marginRight: 5 }} />
-          <Text style={styles.refreshText}>{tr("Cập nhật")}</Text>
+        <TouchableOpacity accessibilityLabel={tr("Cập nhật")} style={{alignItems:'center',justifyContent:'center'}} onPress={onRefresh}>
+          <Feather name="refresh-cw" size={21} color={colors.primary}/>
         </TouchableOpacity>
+        <ProfileButton onPress={()=>onNavigateTab('settings')}/>
       </View>
 
       {/* Linked Elderly Selector Pills (Synchronized with Family Relationships) */}

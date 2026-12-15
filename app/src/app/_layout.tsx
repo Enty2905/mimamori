@@ -7,6 +7,7 @@ import {queryClient} from '../core/api/queryClient';
 import {useAuthStore} from '../core/auth/useAuthStore';
 import {useAccessibilityStore} from '../core/accessibility/useAccessibilityStore';
 import {ReminderRuntime} from '../core/notifications/ReminderRuntime';
+import {StepRuntime} from '../features/steps/useStepCounter';
 import {CareUpdatesRuntime} from '../core/notifications/CareUpdatesRuntime';
 import {useThemeStore} from '../core/theme/useTheme';
 export default function RootLayout() {
@@ -17,5 +18,6 @@ export default function RootLayout() {
     <Stack screenOptions={{headerShown:false,animation:'none'}} />
     {ready && <ReminderRuntime />}
     {ready && <CareUpdatesRuntime />}
+    {ready && <StepRuntime />}
   </QueryClientProvider></SafeAreaProvider>;
 }

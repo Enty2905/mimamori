@@ -93,6 +93,105 @@ class RemediationIntegrationTest {
     String body(Object value) { return json.writeValueAsString(value); }
     JsonNode data(String content) { return json.readTree(content).path("data"); }
 
+    @Autowired com.mimamori.friends.FriendsService friends;
+
+    @Test
+    void friendInboxPinsFamilyAndChecksMembershipForEveryMessage() throws Exception {
+        var other = user(UserRole.ELDERLY);
+        var stranger = user(UserRole.ELDERLY);
+        long a = elder.getId(), b = other.getId();
+        var near = new com.mimamori.friends.FriendsController.Discovery(-3456,15320,
+            com.mimamori.friends.FriendsController.Hobby.MUSIC);
+        friends.show(a, near);
+        friends.show(b, near);
+        var source = UUID.fromString(friends.circle(a).handle());
+        var target = UUID.fromString(friends.circle(b).handle());
+        String path = "/api/inbox/friends/";
+        String mine = "Bearer " + elderToken;
+        String theirs = "Bearer " + jwt.generateToken(b,other.getUsername(),"ELDERLY");
+        String third = "Bearer " + jwt.generateToken(stranger.getId(),stranger.getUsername(),"ELDERLY");
+        String payload = body(Map.of("clientId",UUID.randomUUID(),"text","Chào bạn"));
+        friends.act(a,target,com.mimamori.friends.FriendsController.Action.INVITE);
+        mvc.perform(post(path+target+"/text").header("Authorization",mine).contentType(MediaType.APPLICATION_JSON)
+            .content(payload)).andExpect(status().isForbidden());
+        friends.act(b,source,com.mimamori.friends.FriendsController.Action.ACCEPT);
+        friends.hide(a);
+        friends.hide(b);
+        for (int i=0;i<2;i++)
+            mvc.perform(post(path+target+"/text").header("Authorization",mine).contentType(MediaType.APPLICATION_JSON)
+                .content(payload)).andExpect(status().isOk());
+        var bytes = new byte[64];
+        java.nio.ByteBuffer.wrap(bytes).putInt(4,0x66747970);
+        String audio = java.util.Base64.getEncoder().encodeToString(bytes);
+        mvc.perform(post(path+source+"/voice").header("Authorization",theirs).contentType(MediaType.APPLICATION_JSON)
+            .content(body(Map.of("clientId",UUID.randomUUID(),"audio",audio)))).andExpect(status().isOk());
+        var list = data(mvc.perform(get("/api/inbox").header("Authorization",mine)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        assertEquals("FAMILY",list.get(0).path("kind").asText());
+        assertEquals(target.toString(),list.get(1).path("handle").asText());
+        var thread = data(mvc.perform(get(path+target).header("Authorization",mine))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals(2,thread.size());
+        assertTrue(thread.get(0).path("mine").asBoolean());
+        assertFalse(thread.get(1).path("mine").asBoolean());
+        long clip = thread.get(1).path("id").asLong();
+        String listen = path+target+"/voice/"+clip;
+        mvc.perform(get(listen).header("Authorization",mine)).andExpect(status().isOk()).andExpect(jsonPath("$.data").value(audio));
+        for (var unauthorized : java.util.List.of(third,"Bearer "+caregiverToken)) {
+            mvc.perform(get(listen).header("Authorization",unauthorized)).andExpect(status().isForbidden());
+            mvc.perform(get(path+target).header("Authorization",unauthorized)).andExpect(status().isForbidden());
+        }
+        friends.act(b,source,com.mimamori.friends.FriendsController.Action.BLOCK);
+        mvc.perform(get(listen).header("Authorization",mine)).andExpect(status().isForbidden());
+        mvc.perform(post(path+target+"/text").header("Authorization",mine).contentType(MediaType.APPLICATION_JSON)
+            .content(payload)).andExpect(status().isForbidden());
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM friend_messages WHERE id=?",Integer.class,clip));
+    }
+
+    @Test
+    void discoveryIsMutualTemporaryAndSeparateFromFamily() throws Exception {
+        var other = user(UserRole.ELDERLY);
+        long a = elder.getId(), b = other.getId();
+        var near = new com.mimamori.friends.FriendsController.Discovery(1605,10820,
+            com.mimamori.friends.FriendsController.Hobby.WALK);
+        String token = "Bearer " + elderToken;
+        mvc.perform(get("/api/friends").header("Authorization","Bearer "+caregiverToken)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/friends/visibility").header("Authorization", token)
+            .contentType(MediaType.APPLICATION_JSON).content(body(near))).andExpect(status().isOk());
+        assertTrue(friends.circle(a).people().isEmpty());
+        friends.show(b, new com.mimamori.friends.FriendsController.Discovery(1705,10820,near.hobby()));
+        UUID target = UUID.fromString(friends.circle(b).handle());
+        UUID source = UUID.fromString(friends.circle(a).handle());
+        assertFalse(friends.circle(a).people().stream().anyMatch(p -> p.handle().equals(target.toString())));
+        String invite = "/api/friends/" + target + "/INVITE";
+        mvc.perform(post(invite).header("Authorization",token)).andExpect(status().is4xxClientError());
+        friends.show(b, near);
+        var view = data(mvc.perform(get("/api/friends").header("Authorization",token))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals("CLOSE",view.path("people").get(0).path("status").asText());
+        assertFalse(view.toString().contains("latCell") || view.toString().contains(other.getUsername()));
+        friends.hide(b);
+        mvc.perform(post(invite).header("Authorization",token)).andExpect(status().is4xxClientError());
+        friends.show(b,near);
+        mvc.perform(post(invite).header("Authorization",token)).andExpect(status().isOk());
+        mvc.perform(post("/api/friends/"+target+"/ACCEPT").header("Authorization",token)).andExpect(status().is4xxClientError());
+        assertEquals("RECEIVED",friends.circle(b).people().getFirst().status());
+        friends.act(b,source,com.mimamori.friends.FriendsController.Action.ACCEPT);
+        friends.hide(a);
+        friends.act(a,target,com.mimamori.friends.FriendsController.Action.HELLO);
+        assertTrue(friends.circle(b).people().getFirst().greeted());
+        assertTrue(links.findByCaregiverIdAndElderlyId(a,b).isEmpty());
+        friends.act(b,source,com.mimamori.friends.FriendsController.Action.BLOCK);
+        friends.show(a,near);
+        assertTrue(friends.circle(a).people().isEmpty());
+        friends.act(b,source,com.mimamori.friends.FriendsController.Action.UNBLOCK);
+        jdbc.update("UPDATE friend_profiles SET visible_until=UTC_TIMESTAMP()-INTERVAL 1 MINUTE WHERE owner=?",b);
+        assertTrue(friends.circle(a).people().isEmpty());
+        friends.expire();
+        assertNull(jdbc.queryForObject("SELECT lat_cell FROM friend_profiles WHERE owner=?",Integer.class,b));
+        friends.hide(a);
+    }
+
     @Test
     void anonymousResetCannotChangePasswordOrEnumerateAccount() throws Exception {
         for (String identifier : new String[]{elder.getUsername(), "unknown_account"}) {

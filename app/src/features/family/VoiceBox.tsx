@@ -1,10 +1,27 @@
-import { useState, useEffect, useRef, useEffectEvent, type ComponentRef } from "react";
-import { View, AppState, TextInput, ScrollView, StyleSheet } from "react-native";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useEffectEvent,
+  type ComponentRef,
+} from "react";
+import {
+  View,
+  AppState,
+  Pressable,
+  ActivityIndicator,
+  Keyboard,
+  TextInput,
+  ScrollView,
+  StyleSheet,
+} from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { Body, Button, Notice } from "../../components/CareUI";
-import { familyCare, type FamilyMessage } from "../../core/api/familyCare";
+import { chatChannel } from "../../core/api/inbox";
+import { ApiError } from "../../core/api/client";
 import { useColors } from "../../core/theme/useTheme";
 import { useAccessibilityStore } from "../../core/accessibility/useAccessibilityStore";
 import type { AudioPlayer, AudioRecorder } from "expo-audio";
@@ -28,33 +45,41 @@ function remove(file?: File) {
   }
 }
 
-export function VoiceBox({ owner, peer }: { owner: number; peer: number }) {
-  const { t } = useTranslation();
+export function VoiceBox({
+  owner,
+  peer,
+  standalone = false,
+}: {
+  owner: number;
+  peer: number | string;
+  standalone?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
   const colors = useColors();
   const { fs } = useAccessibilityStore();
   const queryClient = useQueryClient();
-  const api = familyCare(owner);
-  const supportsTextChat = typeof api.messages === "function" && typeof api.sendText === "function";
-
-  const q = useQuery<FamilyMessage[]>({
-    queryKey: ["familyChat", owner, peer],
-    queryFn: async () => {
-      if (typeof api.messages === "function") {
-        return api.messages(peer);
-      }
-      const clips = await api.history(peer);
-      return [...clips].reverse().map((c) => ({
-        uid: `VOICE:${c.id}`,
-        kind: "VOICE" as const,
-        id: c.id,
-        sender: c.sender,
-        text: null,
-        sent: c.sent,
-      }));
-    },
+  const friend = typeof peer === "string";
+  const api = chatChannel(owner, peer);
+  const q = useQuery({
+    queryKey: api.key,
+    queryFn: api.list,
     gcTime: 0,
-    refetchInterval: supportsTextChat ? 2500 : false,
+    staleTime: 0,
+    refetchInterval: 2500,
+    retry: false,
+    networkMode: "always",
   });
+  const denied = q.error instanceof ApiError && q.error.status === 403;
+  const pendingText = useRef<{ id: string; text: string } | null>(null);
+
+  async function refreshMessages() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: api.key }),
+      queryClient.invalidateQueries({ queryKey: ["inbox", owner] }),
+      !friend &&
+        queryClient.invalidateQueries({ queryKey: ["voice", owner, peer] }),
+    ]);
+  }
 
   const recorder = useRef<AudioRecorder | null>(null);
   const player = useRef<AudioPlayer | null>(null);
@@ -104,6 +129,12 @@ export function VoiceBox({ owner, peer }: { owner: number; peer: number }) {
   }
   const cleanup = useEffectEvent(discard);
   useEffect(() => {
+    if (denied) {
+      cleanup();
+      void queryClient.invalidateQueries({ queryKey: ["inbox", owner] });
+    }
+  }, [denied, owner, queryClient]);
+  useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
       if (s === "background") cleanup();
     });
@@ -113,23 +144,26 @@ export function VoiceBox({ owner, peer }: { owner: number; peer: number }) {
     };
   }, []);
 
+  const lastMessage = q.data?.at(-1)?.uid;
   useEffect(() => {
-    if (q.data?.length) {
+    if (lastMessage) {
       chatScroll.current?.scrollToEnd({ animated: false });
     }
-  }, [q.data?.length]);
+  }, [lastMessage]);
 
   async function handleSendText() {
     const trimmed = textMsg.trim();
-    if (!trimmed || sendingText || typeof api.sendText !== "function") return;
+    if (!trimmed || sendingText) return;
     setSendingText(true);
     setFeedback("");
     try {
-      await api.sendText(peer, randomUUID(), trimmed);
+      if (pendingText.current?.text !== trimmed)
+        pendingText.current = { id: randomUUID(), text: trimmed };
+      await api.sendText(pendingText.current.id, trimmed);
+      pendingText.current = null;
       setTextMsg("");
       setFeedback("familyMsgSent");
-      await queryClient.invalidateQueries({ queryKey: ["familyChat", owner, peer] });
-      void q.refetch();
+      await refreshMessages();
     } catch {
       setFeedback("voiceFail");
     } finally {
@@ -184,15 +218,13 @@ export function VoiceBox({ owner, peer }: { owner: number; peer: number }) {
         if (!msg) throw new Error();
         const encoded = await msg.file.base64();
         if (!valid()) return;
-        await api.send(peer, msg.id, encoded);
+        await api.sendAudio(msg.id, encoded);
         if (!valid()) return;
         discard();
         setFeedback("voiceSent");
-        await queryClient.invalidateQueries({ queryKey: ["voice", owner, peer] });
-        await queryClient.invalidateQueries({ queryKey: ["familyChat", owner, peer] });
-        void q.refetch();
+        await refreshMessages();
       } else if (id) {
-        const encoded = await api.listen(peer, id);
+        const encoded = await api.listen(id);
         if (!valid()) return;
         const tmp = new File(Paths.cache, randomUUID() + ".m4a");
         file.current = tmp;
@@ -227,159 +259,344 @@ export function VoiceBox({ owner, peer }: { owner: number; peer: number }) {
     return () => clearTimeout(timer);
   }, [mode]);
 
+  useEffect(() => {
+    if (feedback !== "voiceSent" && feedback !== "familyMsgSent") return;
+    const timer = setTimeout(() => setFeedback(""), 2500);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+
+  if (denied) return <Notice tone="warning" text={t("inboxGone")} />;
+  if (friend && !q.data) {
+    return q.isError ? (
+      <Button title={t("reloadCare")} onPress={() => void q.refetch()} />
+    ) : (
+      <Body>{t("careLoading")}</Body>
+    );
+  }
   const messages = q.data ?? [];
 
+  const placeholder = t(
+    standalone
+      ? "chatInput"
+      : friend
+        ? "inboxPlaceholder"
+        : "familyMsgPlaceholder",
+  );
+  const input = (
+    <TextInput
+      style={[
+        styles.input,
+        {
+          backgroundColor: colors.surfaceWarm,
+          color: colors.textPrimary,
+          fontSize: fs(20),
+        },
+      ]}
+      accessibilityLabel={placeholder}
+      placeholder={placeholder}
+      placeholderTextColor={colors.textMuted}
+      value={textMsg}
+      onChangeText={setTextMsg}
+      editable={!sendingText}
+      maxLength={1000}
+      multiline
+    />
+  );
+  const idle = mode === "idle";
+  const ready = !!textMsg.trim() && !sendingText;
   return (
-    <View style={[styles.box, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-      <Body style={{ fontWeight: "700" }}>{t("familyChatTitle")}</Body>
-      <Body style={{ color: colors.textSecondary }}>{t("voiceInfo")}</Body>
-      {feedback !== "" && <Notice text={t(feedback)} />}
-
-      {/* Message Timeline (Text + Voice realtime bubbles) */}
-      {q.isError ? (
-        <Button title={t("reloadCare")} onPress={() => void q.refetch()} />
-      ) : q.isPending ? (
-        <Body>{t("careLoading")}</Body>
-      ) : !messages.length ? (
-        <Body style={{ color: colors.textSecondary }}>
-          {supportsTextChat ? t("familyMsgEmpty") : t("voiceEmpty")}
-        </Body>
-      ) : (
-        <ScrollView
-          ref={chatScroll}
-          nestedScrollEnabled
-          style={[styles.thread, { borderColor: colors.borderLight, backgroundColor: colors.surfaceWarm }]}
-          contentContainerStyle={styles.threadContent}
-        >
-          {messages.map((m) => {
-            const mine = m.sender === owner;
-            const sentAt = new Date(m.sent).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-            if (m.kind === "TEXT") {
+    <View
+      style={
+        standalone
+          ? styles.full
+          : [
+              styles.box,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]
+      }
+    >
+      {!standalone && (
+        <Body style={{ fontWeight: "700" }}>{t("familyChatTitle")}</Body>
+      )}
+      <View style={standalone ? styles.full : undefined}>
+        {q.isError ? (
+          <Button title={t("reloadCare")} onPress={() => void q.refetch()} />
+        ) : q.isPending ? (
+          <Body>{t("careLoading")}</Body>
+        ) : !messages.length ? (
+          <Body style={[styles.empty, { color: colors.textSecondary }]}>
+            {t("familyMsgEmpty")}
+          </Body>
+        ) : (
+          <ScrollView
+            ref={chatScroll}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            onLayout={() =>
+              chatScroll.current?.scrollToEnd({ animated: false })
+            }
+            style={standalone ? styles.full : styles.inlineThread}
+            contentContainerStyle={styles.timeline}
+          >
+            {messages.map((m, index) => {
+              // The live banner also fills the family query with raw sender IDs.
+              const mine = "sender" in m ? m.sender === owner : m.mine;
+              const date = new Date(m.sent);
+              const time = date.toLocaleTimeString(i18n.language, {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false,
+              });
+              const day = date.toLocaleDateString(i18n.language, {
+                day: "numeric",
+                month: "short",
+              });
+              const newDay =
+                !index ||
+                new Date(messages[index - 1].sent).toDateString() !==
+                  date.toDateString();
+              const ink = mine ? colors.textInverse : colors.textPrimary;
+              const meta = mine ? colors.textInverse : colors.textSecondary;
+              const bubble = [
+                styles.bubble,
+                mine ? styles.mine : styles.theirs,
+                {
+                  backgroundColor: mine ? colors.primary : colors.surface,
+                  borderColor: mine ? colors.primary : colors.border,
+                },
+              ];
               return (
-                <View
-                  key={m.uid}
-                  style={[
-                    styles.bubble,
-                    mine ? { alignSelf: "flex-end", backgroundColor: colors.primary }
-                      : { alignSelf: "flex-start", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-                  ]}
-                >
-                  <Body style={{ color: mine ? colors.textInverse : colors.textPrimary, fontSize: fs(16) }}>
-                    {m.text}
-                  </Body>
-                  <Body style={{ color: mine ? colors.textInverse : colors.textSecondary, fontSize: fs(11), opacity: 0.85 }}>
-                    {sentAt}
-                  </Body>
+                <View key={m.uid}>
+                  {newDay && (
+                    <Body
+                      size={15}
+                      style={[styles.day, { color: colors.textSecondary }]}
+                    >
+                      {day}
+                    </Body>
+                  )}
+                  {m.kind === "TEXT" ? (
+                    <View style={bubble}>
+                      <Body style={{ color: ink }}>{m.text}</Body>
+                      <Body
+                        size={14}
+                        style={{ alignSelf: "flex-end", color: meta }}
+                      >
+                        {time}
+                      </Body>
+                    </View>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t(mine ? "myVoice" : "theirVoice", {
+                        at: day + " " + time,
+                      })}
+                      disabled={!idle}
+                      onPress={() => void run("play", m.id)}
+                      style={({ pressed }) => [
+                        ...bubble,
+                        styles.clip,
+                        { opacity: pressed || !idle ? 0.65 : 1 },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        name="play-circle"
+                        size={32}
+                        color={ink}
+                      />
+                      <Body size={18} style={{ color: ink }}>
+                        {t("inboxAudio")}
+                      </Body>
+                      <Body size={14} style={{ color: meta }}>
+                        {time}
+                      </Body>
+                    </Pressable>
+                  )}
                 </View>
               );
-            }
-            return (
-              <View key={m.uid} style={[styles.voiceRow, mine ? { alignSelf: "flex-end" } : { alignSelf: "flex-start" }]}>
-                <Button
-                  disabled={mode !== "idle"}
-                  variant={mine ? "primary" : "secondary"}
-                  title={t(mine ? "myVoice" : "theirVoice", {
-                    at: new Date(m.sent).toLocaleString(),
-                  })}
-                  onPress={() => void run("play", m.id)}
+            })}
+          </ScrollView>
+        )}
+      </View>
+      {feedback !== "" && (
+        <Body
+          size={16}
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.feedback,
+            {
+              color:
+                feedback === "voiceSent" || feedback === "familyMsgSent"
+                  ? colors.primary
+                  : colors.dangerText,
+            },
+          ]}
+        >
+          {t(feedback)}
+        </Body>
+      )}
+      <View
+        style={
+          standalone
+            ? [
+                styles.composer,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: colors.border,
+                },
+              ]
+            : styles.stack
+        }
+      >
+        {standalone && idle ? (
+          <View style={styles.line}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("familyVoiceStart")}
+              onPress={() => {
+                Keyboard.dismiss();
+                void run("start");
+              }}
+              style={({ pressed }) => [
+                styles.icon,
+                {
+                  backgroundColor: colors.primaryLight,
+                  opacity: pressed ? 0.6 : 1,
+                },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="microphone-outline"
+                color={colors.primary}
+                size={30}
+              />
+            </Pressable>
+            <View style={styles.full}>{input}</View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("familyMsgSend")}
+              accessibilityState={{ disabled: !ready, busy: sendingText }}
+              disabled={!ready}
+              onPress={() => void handleSendText()}
+              style={({ pressed }) => [
+                styles.icon,
+                {
+                  backgroundColor: ready ? colors.primary : colors.surfaceMuted,
+                  opacity: pressed ? 0.65 : 1,
+                },
+              ]}
+            >
+              {sendingText ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <MaterialCommunityIcons
+                  name="send"
+                  size={26}
+                  color={ready ? colors.textInverse : colors.textSecondary}
                 />
-              </View>
-            );
-          })}
-        </ScrollView>
-      )}
-
-      {/* Text message composer */}
-      {supportsTextChat && (
-        <View style={styles.textComposer}>
-          <TextInput
-            style={[
-              styles.textInput,
-              {
-                borderColor: colors.border,
-                backgroundColor: colors.surfaceWarm,
-                color: colors.textPrimary,
-                fontSize: fs(16),
-              },
-            ]}
-            placeholder={t("familyMsgPlaceholder")}
-            placeholderTextColor={colors.textMuted}
-            value={textMsg}
-            onChangeText={setTextMsg}
-            editable={!sendingText}
-            maxLength={1000}
-            multiline
-          />
-          <Button
-            title={t("familyMsgSend")}
-            busy={sendingText}
-            disabled={!textMsg.trim() || sendingText}
-            onPress={() => void handleSendText()}
-          />
-        </View>
-      )}
-
-      {/* Voice message recorder controls */}
-      {mode === "busy" && <Body>{t("careLoading")}</Body>}
-      {mode === "idle" && (
-        <Button
-          title={t("familyVoiceStart")}
-          variant="secondary"
-          onPress={() => void run("start")}
-        />
-      )}
-      {mode === "record" && (
-        <Button title={t("voiceFinish")} onPress={() => void run("finish")} />
-      )}
-      {mode === "draft" && (
-        <Button title={t("voiceSend")} onPress={() => void run("send")} />
-      )}
-      {mode !== "idle" && mode !== "busy" && (
-        <Button
-          variant="secondary"
-          title={t(mode === "play" ? "stopVoice" : "cancel")}
-          onPress={discard}
-        />
-      )}
+              )}
+            </Pressable>
+          </View>
+        ) : null}
+        {!standalone && (
+          <>
+            {input}
+            <Button
+              title={t("familyMsgSend")}
+              busy={sendingText}
+              disabled={!ready}
+              onPress={() => void handleSendText()}
+            />
+            {idle && (
+              <Button
+                title={t("familyVoiceStart")}
+                variant="secondary"
+                onPress={() => void run("start")}
+              />
+            )}
+          </>
+        )}
+        {mode === "busy" && <Body>{t("careLoading")}</Body>}
+        {!idle && mode !== "busy" && (
+          <View style={styles.controls}>
+            {mode === "record" && (
+              <Button
+                title={t("voiceFinish")}
+                onPress={() => void run("finish")}
+              />
+            )}
+            {mode === "draft" && (
+              <Button title={t("voiceSend")} onPress={() => void run("send")} />
+            )}
+            <Button
+              variant="secondary"
+              title={t(mode === "play" ? "stopVoice" : "cancel")}
+              onPress={discard}
+            />
+          </View>
+        )}
+        {!standalone && (
+          <Body size={18} style={{ color: colors.textSecondary }}>
+            {t("voiceInfo")}
+          </Body>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 12,
-    gap: 8,
-  },
-  thread: {
-    maxHeight: 260,
-    borderWidth: 1,
-    borderRadius: 12,
-  },
-  threadContent: {
-    padding: 10,
-    gap: 8,
-  },
+  full: { flex: 1, minHeight: 0 },
+  box: { borderWidth: 1, borderRadius: 16, padding: 12, gap: 8 },
+  stack: { gap: 8 },
+  inlineThread: { maxHeight: 260 },
+  timeline: { padding: 12, gap: 10 },
+  empty: { textAlign: "center", padding: 20 },
+  day: { textAlign: "center", marginBottom: 10 },
+  feedback: { paddingHorizontal: 12, paddingVertical: 4, textAlign: "center" },
   bubble: {
-    maxWidth: "85%",
-    borderRadius: 14,
-    paddingHorizontal: 12,
+    maxWidth: "88%",
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     gap: 2,
   },
-  voiceRow: {
-    maxWidth: "92%",
+  mine: { alignSelf: "flex-end", borderBottomRightRadius: 5 },
+  theirs: { alignSelf: "flex-start", borderBottomLeftRadius: 5 },
+  clip: {
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
   },
-  textComposer: {
+  composer: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  line: { flexDirection: "row", alignItems: "center", gap: 6 },
+  controls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
     gap: 8,
   },
-  textInput: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+  icon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  input: {
+    minHeight: 56,
+    maxHeight: 108,
+    borderRadius: 22,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    minHeight: 48,
-    maxHeight: 100,
+    textAlignVertical: "center",
   },
 });
