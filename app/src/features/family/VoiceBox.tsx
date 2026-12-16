@@ -1,11 +1,13 @@
 import { useCall } from "../calls/store";
 import {
+  useContext,
   useState,
   useEffect,
   useRef,
   useEffectEvent,
   type ComponentRef,
 } from "react";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import {
   View,
   AppState,
@@ -60,6 +62,7 @@ export function VoiceBox({
 }) {
   const { t, i18n } = useTranslation();
   const colors = useColors();
+  const insets = useContext(SafeAreaInsetsContext);
   const { fs } = useAccessibilityStore();
   const queryClient = useQueryClient();
   const friend = typeof peer === "string";
@@ -713,7 +716,10 @@ export function VoiceBox({
           <Pressable
             accessibilityLabel={t("cancel")}
             onPress={() => setZoomUri(null)}
-            style={styles.zoomClose}
+            style={[
+              styles.zoomClose,
+              { top: Math.max((insets?.top ?? 0) + 12, 24) },
+            ]}
           >
             <MaterialCommunityIcons name="close" size={26} color="#FFFFFF" />
           </Pressable>

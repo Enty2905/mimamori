@@ -1,5 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ChatRoom } from "./ChatRoom";
 import { InboxScreen } from "./InboxScreen";
 import { VoiceBox } from "./VoiceBox";
 import { requestData } from "../../core/api/client";
@@ -71,6 +73,34 @@ test("fetches only the selected friend's audio when play is pressed", async () =
   await view.unmount();
   client.clear();
 });
+
+test("shared media gallery renders inside safe area and closes cleanly on back", async () => {
+  api.mockResolvedValue([]);
+  const client = new QueryClient();
+  const metrics = {
+    frame: { x: 0, y: 0, width: 390, height: 844 },
+    insets: { top: 47, bottom: 34, left: 0, right: 0 },
+  };
+  const view = await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <QueryClientProvider client={client}>
+        <ChatRoom owner={5} peer={7} name="Nguyễn Thị Hoa" onBack={jest.fn()} />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+
+  await fireEvent.press(
+    view.getByRole("button", { name: "Phương tiện đã gửi" }),
+  );
+  expect(view.getByText(/Phương tiện đã gửi \(0\)/)).toBeTruthy();
+
+  await fireEvent.press(view.getByRole("button", { name: "Quay lại" }));
+  await waitFor(() =>
+    expect(view.queryByText(/Phương tiện đã gửi \(0\)/)).toBeNull(),
+  );
+  await view.unmount();
+  client.clear();
+});
 const contacts = [
   {
     kind: "FRIEND",
@@ -138,11 +168,39 @@ test("pins the guardian ahead of newer friends and uses separate friend text and
     view.getByRole("button", { name: "Quay lại tin nhắn" }),
   );
   await fireEvent.press(await view.findByText("Mai"));
-  expect(view.queryByRole("button", { name: "Gọi video" })).toBeNull();
+  expect(view.getByRole("button", { name: "Gọi video" })).toBeEnabled();
   await waitFor(() =>
     expect(
       api.mock.calls.some(([path]) => path === "/api/care/messages/7"),
     ).toBe(true),
+  );
+  await view.unmount();
+  client.clear();
+});
+
+test("shared media gallery renders inside safe area and closes cleanly on back", async () => {
+  api.mockResolvedValue([]);
+  const client = new QueryClient();
+  const metrics = {
+    frame: { x: 0, y: 0, width: 390, height: 844 },
+    insets: { top: 47, bottom: 34, left: 0, right: 0 },
+  };
+  const view = await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <QueryClientProvider client={client}>
+        <ChatRoom owner={5} peer={7} name="Nguyễn Thị Hoa" onBack={jest.fn()} />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+
+  await fireEvent.press(
+    view.getByRole("button", { name: "Phương tiện đã gửi" }),
+  );
+  expect(view.getByText(/Phương tiện đã gửi \(0\)/)).toBeTruthy();
+
+  await fireEvent.press(view.getByRole("button", { name: "Quay lại" }));
+  await waitFor(() =>
+    expect(view.queryByText(/Phương tiện đã gửi \(0\)/)).toBeNull(),
   );
   await view.unmount();
   client.clear();

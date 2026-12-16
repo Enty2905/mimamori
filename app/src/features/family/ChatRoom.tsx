@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useContext, useState } from "react";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaView } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -19,6 +19,7 @@ import { useColors } from "../../core/theme/useTheme";
 import { chatChannel } from "../../core/api/inbox";
 import { VoiceBox } from "./VoiceBox";
 import { openCall } from "../calls/store";
+import { isVideoCallSupported } from "../calls/media";
 
 export function ChatRoom({
   owner,
@@ -105,32 +106,34 @@ export function ChatRoom({
           />
         </Pressable>
 
-        {friend && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("videoCall")}
-            disabled={offline}
-            onPress={() =>
-              Alert.alert(t("videoCall") + " · " + name, t("videoNotice"), [
-                { text: t("cancel"), style: "cancel" },
-                {
-                  text: t("videoCall"),
-                  onPress: () => openCall({ owner, peer }),
-                },
-              ])
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("videoCall")}
+          disabled={offline}
+          onPress={() => {
+            if (!isVideoCallSupported()) {
+              Alert.alert(t("videoCall"), t("videoUnsupported"));
+              return;
             }
-            style={({ pressed }) => [
-              s.action,
-              { opacity: offline ? 0.35 : pressed ? 0.55 : 1 },
-            ]}
-          >
-            <MaterialCommunityIcons
-              name="video-outline"
-              size={28}
-              color={colors.primary}
-            />
-          </Pressable>
-        )}
+            Alert.alert(t("videoCall") + " · " + name, t("videoNotice"), [
+              { text: t("cancel"), style: "cancel" },
+              {
+                text: t("videoCall"),
+                onPress: () => openCall({ owner, peer, peerName: name }),
+              },
+            ]);
+          }}
+          style={({ pressed }) => [
+            s.action,
+            { opacity: offline ? 0.35 : pressed ? 0.55 : 1 },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name="video-outline"
+            size={28}
+            color={colors.primary}
+          />
+        </Pressable>
 
         <Pressable
           accessibilityRole="button"
@@ -162,7 +165,10 @@ export function ChatRoom({
         animationType="slide"
         onRequestClose={() => setMediaOpen(false)}
       >
-        <View style={[s.galleryContainer, { backgroundColor: colors.background }]}>
+        <SafeAreaView
+          style={[s.galleryContainer, { backgroundColor: colors.surface }]}
+          edges={["top", "bottom"]}
+        >
           <View
             style={[
               s.header,
@@ -186,48 +192,50 @@ export function ChatRoom({
             </Body>
           </View>
 
-          {mediaItems.length === 0 ? (
-            <View style={s.emptyMediaWrap}>
-              <MaterialCommunityIcons
-                name="image-off-outline"
-                size={46}
-                color={colors.textMuted}
-              />
-              <Body style={{ color: colors.textSecondary, textAlign: "center" }}>
-                {t("inboxMediaEmpty")}
-              </Body>
-            </View>
-          ) : (
-            <ScrollView contentContainerStyle={s.mediaGrid}>
-              {mediaItems.map((m) => {
-                const uri = `data:${m.imageMimeType || "image/jpeg"};base64,${m.imageBase64}`;
-                const mine = "sender" in m ? m.sender === owner : m.mine;
-                const stamp = new Date(m.sent).toLocaleDateString(i18n.language, {
-                  day: "2-digit",
-                  month: "2-digit",
-                });
-                return (
-                  <Pressable
-                    key={m.uid}
-                    style={[
-                      s.mediaCard,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.borderLight,
-                      },
-                    ]}
-                    onPress={() => setZoomUri(uri)}
-                  >
-                    <Image source={{ uri }} style={s.mediaThumb} resizeMode="cover" />
-                    <Body size={12.5} numberOfLines={1} style={{ color: colors.textSecondary }}>
-                      {mine ? "Bạn" : name} · {stamp}
-                    </Body>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
-        </View>
+          <View style={[s.galleryBody, { backgroundColor: colors.background }]}>
+            {mediaItems.length === 0 ? (
+              <View style={s.emptyMediaWrap}>
+                <MaterialCommunityIcons
+                  name="image-off-outline"
+                  size={46}
+                  color={colors.textMuted}
+                />
+                <Body style={{ color: colors.textSecondary, textAlign: "center" }}>
+                  {t("inboxMediaEmpty")}
+                </Body>
+              </View>
+            ) : (
+              <ScrollView contentContainerStyle={s.mediaGrid}>
+                {mediaItems.map((m) => {
+                  const uri = `data:${m.imageMimeType || "image/jpeg"};base64,${m.imageBase64}`;
+                  const mine = "sender" in m ? m.sender === owner : m.mine;
+                  const stamp = new Date(m.sent).toLocaleDateString(i18n.language, {
+                    day: "2-digit",
+                    month: "2-digit",
+                  });
+                  return (
+                    <Pressable
+                      key={m.uid}
+                      style={[
+                        s.mediaCard,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.borderLight,
+                        },
+                      ]}
+                      onPress={() => setZoomUri(uri)}
+                    >
+                      <Image source={{ uri }} style={s.mediaThumb} resizeMode="cover" />
+                      <Body size={12.5} numberOfLines={1} style={{ color: colors.textSecondary }}>
+                        {mine ? "Bạn" : name} · {stamp}
+                      </Body>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Fullscreen Image Lightbox */}
@@ -242,7 +250,7 @@ export function ChatRoom({
             accessibilityRole="button"
             accessibilityLabel={t("cancel")}
             onPress={() => setZoomUri(null)}
-            style={s.zoomClose}
+            style={[s.zoomClose, { top: Math.max((insets?.top ?? 0) + 12, 24) }]}
           >
             <MaterialCommunityIcons name="close" size={26} color="#FFFFFF" />
           </Pressable>
@@ -278,6 +286,7 @@ const s = StyleSheet.create({
   },
   title: { fontWeight: "700", flex: 1, minWidth: 0, paddingRight: 4 },
   galleryContainer: { flex: 1 },
+  galleryBody: { flex: 1 },
   emptyMediaWrap: {
     flex: 1,
     alignItems: "center",
