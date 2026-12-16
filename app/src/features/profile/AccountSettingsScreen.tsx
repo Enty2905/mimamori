@@ -31,7 +31,7 @@ import {
   FontSizeLevel,
 } from '../../core/accessibility/useAccessibilityStore';
 
-export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void}> = ({onOpenFamily}) => {
+export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void; onBack?: () => void}> = ({onOpenFamily, onBack}) => {
   const tr=useOriginalLabels();
   const colors=useColors();
   const styles=buildStyles(colors);
@@ -555,7 +555,7 @@ export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void}> = ({on
           onPress={() => setCurrentSubView('main')}
           activeOpacity={0.8}
         >
-          <Text style={[styles.saveSettingsBtnText, { fontSize: fs(20) }]}>{tr("Áp dụng & Quay lại")}</Text>
+          <Text style={[styles.saveSettingsBtnText, { fontSize: fs(20) }]}>{tr("Áp dụng")}</Text>
         </TouchableOpacity>
       </ScrollView>
     );
@@ -570,17 +570,30 @@ export const AccountSettingsScreen: React.FC<{onOpenFamily?: () => void}> = ({on
       contentContainerStyle={styles.scrollContent}
       showsVerticalScrollIndicator={false}
     >
-      {/* Top Bar with Gear on Left and Title */}
+      {/* Top Bar with Back on Left, Title, and Settings Gear on Right */}
       <View style={styles.topHeaderRow}>
+        {onBack ? (
+          <TouchableOpacity
+            style={styles.backBtnCircle}
+            onPress={onBack}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={t('back')}
+          >
+            <Feather name="arrow-left" size={22} color={colors.textPrimary} />
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 38 }} />
+        )}
+        <Text style={[styles.screenHeaderTitle, { fontSize: fs(20) }]}>{caregiver ? t('accountSettings') : tr("Hồ sơ")}</Text>
         <TouchableOpacity
           style={styles.gearBtn}
           onPress={() => setCurrentSubView('displaySettings')}
           activeOpacity={0.7}
+          accessibilityLabel={tr("Cài đặt hiển thị")}
         >
           <Feather name="settings" size={22} color={colors.primary} />
         </TouchableOpacity>
-         <Text style={[styles.screenHeaderTitle, { fontSize: fs(20) }]}>{caregiver ? t('accountSettings') : tr("Hồ sơ")}</Text>
-        <View style={{ width: 38 }} />
       </View>
 
       {/* Screen 8: Profile Hero Row */}

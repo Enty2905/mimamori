@@ -118,7 +118,7 @@ export const CaregiverFamilyScreen: React.FC = () => {
       </View>
 
       <FamilyLinks />
-      {selected.id && <View style={{ marginBottom: 16 }}><FamilyPanel selected={selected.id} /></View>}
+      {selected.id && <FamilyPanel statusOnly selected={selected.id} />}
       {/* Demo Role Switcher */}
       {process.env.EXPO_PUBLIC_DEMO_MODE === 'true' && <View style={styles.sectionCard}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>

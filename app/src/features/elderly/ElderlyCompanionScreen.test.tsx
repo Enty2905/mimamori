@@ -40,7 +40,8 @@ test('shows voice conversation button and orders messages with newest anchored i
   const view = await render(<ElderlyCompanionScreen />);
   expect(view.getByLabelText('Nhấn để nói chuyện với trợ lý Mimamori')).toBeTruthy();
   expect(view.getByLabelText('Chụp ảnh hoặc chọn ảnh thuốc từ thư viện')).toBeTruthy();
-  expect(view.getByText('Nói chuyện AI')).toBeTruthy();
+  expect(view.getByText('Đọc trả lời')).toBeTruthy();
+  expect(view.queryByText('Nói chuyện AI')).toBeNull();
   expect(view.getByText('Tin mới nhất')).toBeTruthy();
   await view.unmount();
 });

@@ -290,20 +290,6 @@ export const VoiceControlPanel: React.FC<VoiceControlPanelProps> = ({
             </View>
           )}
 
-          {!selectedImage && !isRecognized && !continuousMode && (
-            <TouchableOpacity
-              style={styles.micHintRow}
-              onPress={onStartListening}
-              activeOpacity={0.7}
-              disabled={sending}
-            >
-              <Feather name="mic" size={13} color={colors.primary} />
-              <Text style={[styles.micHintLabel, { fontSize: fs(12.5) }]}>
-                Nhấn để nói
-              </Text>
-            </TouchableOpacity>
-          )}
-
           <View style={styles.inputRow}>
             <TouchableOpacity
               style={[

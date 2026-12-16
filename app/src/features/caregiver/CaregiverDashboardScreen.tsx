@@ -3,6 +3,7 @@ import {useOriginalLabels,signalLabel} from '../../core/localization/original';
 import {useColors} from '../../core/theme/useTheme';
 import {CareText as Text, CareTouchable as TouchableOpacity} from '../../components/CareText';
 import React from 'react';
+import {useAppWidth} from '../../core/theme/layout';
 import {
   View,
     StyleSheet,
@@ -10,7 +11,6 @@ import {
     ActivityIndicator,
   RefreshControl,
   Image,
-  useWindowDimensions,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
@@ -28,7 +28,7 @@ interface Props {
 }
 
 export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => {
-  const {width}=useWindowDimensions();
+  const width = useAppWidth();
   const tr=useOriginalLabels();
   const colors=useColors();
   const styles=buildStyles(colors);
@@ -41,8 +41,18 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
   const overview=useQuery({queryKey:['overview',user?.id,selectedElderlyId],enabled:!!selectedElderlyId,queryFn:()=>careApi.overview(selectedElderlyId)});
   const data=overview.data;
   const loading=!!selectedElderlyId && overview.isPending;
-  const refreshing=overview.isRefetching || selected.family.isRefetching;
-  const onRefresh=()=>{void selected.family.refetch();if(selectedElderlyId)void overview.refetch();};
+  const [refreshing, setRefreshing] = React.useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        selected.family.refetch(),
+        selectedElderlyId ? overview.refetch() : Promise.resolve(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const getStatusVisuals = (status?: string) => {
     switch (status) {
       case 'NORMAL':
@@ -130,7 +140,7 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
 
       {(overview.isError || selected.family.isError) && <><Notice tone="danger" text={tr("Không thể tải dữ liệu người thân.")} /><Button title={tr("Thử lại")} onPress={onRefresh} /></>}
       {!selectedElderlyId && <Notice text={tr("Chưa có người thân đã đồng ý liên kết. Vui lòng kiểm tra mục Gia đình.")} />}
-      <FamilyPanel selected={selectedElderlyId}/>
+      <FamilyPanel statusOnly selected={selectedElderlyId}/>
       {/* Monitored Elderly Banner */}
       <View style={styles.elderlyCard}>
         <View style={styles.elderlyAvatar}>

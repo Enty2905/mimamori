@@ -1,5 +1,6 @@
 import {useColors} from "../core/theme/useTheme";
 import React, { useState } from "react";
+import { useAppWidth } from "../core/theme/layout";
 import {
   View,
   Text,
@@ -8,11 +9,11 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  useWindowDimensions,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
 import { useTranslation } from "react-i18next";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { colors as baseColors } from "../core/theme/colors";
 import { useAccessibilityStore } from "../core/accessibility/useAccessibilityStore";
 import { changeLanguage } from "../core/localization/i18n";
@@ -48,6 +49,66 @@ export function Heading({ children }: React.PropsWithChildren) {
     <Body size={26} accessibilityRole="header" style={s.heading}>
       {children}
     </Body>
+  );
+}
+export function BackIconButton({
+  onPress,
+  disabled = false,
+  label,
+}: {
+  onPress: () => void;
+  disabled?: boolean;
+  label?: string;
+}) {
+  const colors = useColors();
+  const { t } = useTranslation();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label ?? t("back")}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surface,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: disabled ? 0.5 : pressed ? 0.65 : 1,
+      })}
+    >
+      <MaterialCommunityIcons
+        name="arrow-left"
+        size={24}
+        color={colors.textPrimary}
+        accessible={false}
+      />
+    </Pressable>
+  );
+}
+export function BackHeader({
+  title,
+  onBack,
+  disabled = false,
+  right,
+}: {
+  title: string;
+  onBack: () => void;
+  disabled?: boolean;
+  right?: React.ReactNode;
+}) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <BackIconButton onPress={onBack} disabled={disabled} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Heading>{title}</Heading>
+      </View>
+      {right}
+    </View>
   );
 }
 export function Button({
@@ -204,7 +265,7 @@ export function Screen({
 }: React.PropsWithChildren<{ scroll?: boolean }>) {
   const colors=useColors();
   const s=buildStyles(colors);
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const container = [s.content, { padding: width < 380 ? 16 : 24 }];
   return (
     <KeyboardAvoidingView

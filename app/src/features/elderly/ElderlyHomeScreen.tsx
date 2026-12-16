@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../components/CareUI';
 import {useOriginalLabels,checkinSummaryLabel} from '../../core/localization/original';
 import {useColors} from '../../core/theme/useTheme';
 import {CareText as Text, CareTouchable as TouchableOpacity} from '../../components/CareText';
@@ -26,7 +25,7 @@ import { SOSButton } from '../../components/SOSButton';
 import { ProfileButton } from "../../components/ProfileButton";
 
 interface Props {
-  onNavigateTab: (tab: 'home' | 'companion' | 'medication' | 'checkin' | 'profile') => void;
+  onNavigateTab: (tab: 'home' | 'companion' | 'medication' | 'checkin' | 'profile' | 'inbox') => void;
 }
 
 export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
@@ -43,8 +42,15 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
   const todayMeds = doses.data?.items ?? [];
   const todayCheckIn = checkin.data;
   const loading = doses.isPending;
-  const refreshing = doses.isRefetching || checkin.isRefetching;
-  const onRefresh = () => { void doses.refetch(); void checkin.refetch(); };
+  const [refreshing, setRefreshing] = React.useState(false);
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([doses.refetch(), checkin.refetch()]);
+    } finally {
+      setRefreshing(false);
+    }
+  };
   const pendingMeds = todayMeds.filter((m) => m.status === 'PENDING');
   const nextPendingMed = pendingMeds[0];
   const takenCount = todayMeds.filter((m) => m.status === 'TAKEN').length;
@@ -76,18 +82,11 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
         <SOSButton ref={sos} />
       </View>
 
-      <View style={styles.sectionWrap}>
-        <FamilyPanel
-          medication={doses.data?.stale ? "cached" : doses.isError ? "failed" : undefined}
-          checkinFailed={checkin.isError}
-        />
-      </View>
-      <View style={styles.sectionWrap}>
-        <Button title={t("heartRateTitle")} onPress={() => router.push("/heart-rate")} variant="secondary" />
-      </View>
-      <View style={styles.sectionWrap}>
-        <Button title={t("nearbyTitle")} onPress={() => router.push("/friends")} variant="secondary" />
-      </View>
+      <FamilyPanel
+        statusOnly
+        medication={doses.data?.stale ? "cached" : doses.isError ? "failed" : undefined}
+        checkinFailed={checkin.isError}
+      />
       {loading ? (
         <View style={styles.centerLoading}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -160,7 +159,7 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
                 <Text style={[styles.wellnessDesc, { fontSize: fs(12.5) }]}>
                   {todayCheckIn
                     ? checkinSummaryLabel(todayCheckIn.mood,todayCheckIn.physicalHealth)
-                    : tr("Chăm sóc sức khỏe cụ hôm nay cùng gia đình")}
+                    : t("checkinCardHint")}
                 </Text>
 
                 <TouchableOpacity
@@ -238,17 +237,19 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
                 <Text style={[styles.gridCardSub, { fontSize: fs(11) }]}>{tr("Tâm sự cùng cụ")}</Text>
               </TouchableOpacity>
 
-              {/* Item 4: Gia đình */}
+              {/* Item 4: Tin nhắn thoại */}
               <TouchableOpacity
                 style={styles.gridCard}
-                onPress={() => onNavigateTab('profile')}
+                onPress={() => onNavigateTab('inbox')}
                 activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={t('homeVoiceTile')}
               >
                 <View style={[styles.gridIconCircle, { backgroundColor: colors.background === baseColors.background ? '#FDF4E7' : colors.surfaceWarm }]}>
-                  <Feather name="users" size={20} color={colors.background === baseColors.background ? "#995C17" : colors.primary} />
+                  <Feather name="mic" size={20} color={colors.background === baseColors.background ? "#995C17" : colors.primary} />
                 </View>
-                <Text style={[styles.gridCardTitle, { fontSize: fs(13.5) }]}>{tr("Gia đình")}</Text>
-                <Text style={[styles.gridCardSub, { fontSize: fs(11) }]}>{tr("Con cháu")}</Text>
+                <Text style={[styles.gridCardTitle, { fontSize: fs(13.5) }]}>{t('homeVoiceTile')}</Text>
+                <Text style={[styles.gridCardSub, { fontSize: fs(11) }]}>{t('homeVoiceSub')}</Text>
               </TouchableOpacity>
 
               {/* Item 5: Trợ giúp khẩn cấp */}
@@ -264,17 +265,18 @@ export const ElderlyHomeScreen: React.FC<Props> = ({ onNavigateTab }) => {
                 <Text style={[styles.gridCardSub, { fontSize: fs(11) }]}>{tr("Hỗ trợ SOS")}</Text>
               </TouchableOpacity>
 
-              {/* Item 6: Cài đặt / Cỡ chữ */}
+              {/* Item 6: Bạn gần đây */}
               <TouchableOpacity
                 style={styles.gridCard}
-                onPress={() => onNavigateTab('profile')}
+                onPress={() => router.push('/friends')}
                 activeOpacity={0.75}
+                accessibilityLabel={t('nearbyTitle')}
               >
-                <View style={[styles.gridIconCircle, { backgroundColor: colors.background === baseColors.background ? '#F3EFE6' : colors.surfaceWarm }]}>
-                  <Feather name="type" size={20} color={colors.textPrimary} />
+                <View style={[styles.gridIconCircle, { backgroundColor: colors.background === baseColors.background ? '#E9F4EE' : colors.surfaceWarm }]}>
+                  <Feather name="map-pin" size={20} color={colors.primary} />
                 </View>
-                <Text style={[styles.gridCardTitle, { fontSize: fs(13.5) }]}>{tr("Cỡ chữ")}</Text>
-                <Text style={[styles.gridCardSub, { fontSize: fs(11) }]}>{tr("Điều chỉnh")}</Text>
+                <Text style={[styles.gridCardTitle, { fontSize: fs(13.5) }]}>{t('nearbyTitle')}</Text>
+                <Text style={[styles.gridCardSub, { fontSize: fs(11) }]}>{tr("Kết nối bạn")}</Text>
               </TouchableOpacity>
             </View>
           </View>

@@ -99,9 +99,16 @@ export const ElderlyMedicationScreen: React.FC = () => {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const currentQuery = activeTab === 'today' ? today : history;
   const loading = currentQuery.isPending;
-  const refreshing = currentQuery.isRefetching;
+  const [refreshing, setRefreshing] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
-  const onRefresh = () => {void currentQuery.refetch();};
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await currentQuery.refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const historyTimeZone =
     historyLogs[0]?.timeZone || logs[0]?.timeZone || session.user?.timeZone || 'Asia/Ho_Chi_Minh';

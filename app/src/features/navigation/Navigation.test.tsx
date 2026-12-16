@@ -27,19 +27,23 @@ test('switches every elderly tab and re-renders medication with the real selecti
   const view=await render(<SafeAreaProvider initialMetrics={{frame:{x:0,y:0,width:390,height:844},insets:{top:0,bottom:0,left:0,right:0}}}><QueryClientProvider client={queryClient}><MainShell /></QueryClientProvider></SafeAreaProvider>);
   const push = jest.spyOn(router, 'push').mockImplementation(() => {});
   try {
+    expect(view.getAllByRole('tab')).toHaveLength(5);
     await fireEvent.press(view.getByRole('button', {name: 'Đếm bước đi'}));
     expect(push).toHaveBeenCalledWith('/steps');
-    await fireEvent.press(view.getByRole('button', {name: 'Ghi nhịp tim'}));
-    expect(push).toHaveBeenCalledWith('/heart-rate');
-    await fireEvent.press(view.getAllByText('Điểm danh', {exact: true}).at(-1)!);
     expect(view.queryByRole('button', {name: 'Ghi nhịp tim'})).toBeNull();
+    expect(view.getByRole('button', {name: 'Tin nhắn thoại'})).toBeTruthy();
+    await fireEvent.press(view.getAllByText('Điểm danh', {exact: true}).at(-1)!);
+    expect(view.getByRole('tab', {name: 'Tim mạch · HA'})).toBeTruthy();
+    await fireEvent.press(view.getByRole('tab', {name: 'Giọng nói'}));
+    expect(view.getByText('Điểm danh bằng giọng nói')).toBeTruthy();
   } finally {
     push.mockRestore();
   }
-  expect(view.getAllByRole('tab')).toHaveLength(5);
   await fireEvent.press(view.getByRole('tab',{name:'Tin nhắn'}));
   await fireEvent.press(view.getByRole('button',{name:'Hồ sơ và cài đặt'}));
   expect(view.getByText('Thông tin cá nhân')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button',{name:'Quay lại'}));
+  expect(view.getByRole('button',{name:'Hồ sơ và cài đặt'})).toBeTruthy();
   for(const tab of ['Thuốc','AI','Điểm danh','Trang chủ','Thuốc']){
     const label=view.getAllByText(tab,{exact:true}).at(-1)!;
     await fireEvent.press(label);
@@ -60,6 +64,8 @@ test('switches caregiver tabs after an owner change without retaining the prior 
   const profileAlert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   try {
     expect(view.getAllByRole('tab')).toHaveLength(5);
+    expect(view.queryByText(/Lời nhắn thoại/)).toBeNull();
+    expect(view.queryByText('Đã kết nối cập nhật trực tiếp')).toBeNull();
     await fireEvent.press(view.getByRole('button', {name:'Hồ sơ và cài đặt'}));
     expect(view.getByText('Người giám sát')).toBeTruthy();
     await fireEvent.press(view.getByText('Thông tin cá nhân'));

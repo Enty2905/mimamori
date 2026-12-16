@@ -18,10 +18,12 @@ export function FamilyPanel({
   selected,
   medication,
   checkinFailed,
+  statusOnly = false,
 }: {
   selected?: number;
   medication?: "cached" | "failed";
   checkinFailed?: boolean;
+  statusOnly?: boolean;
 }) {
   const cache = useQueryClient();
   const [retrying, setRetrying] = useState(false);
@@ -44,7 +46,7 @@ export function FamilyPanel({
       (f) => f.status === "ACCEPTED" && (senior || selected === f.member.id),
     ) ?? [];
   const histories = useQueries({
-    queries: peers.map(({ member }) => {
+    queries: (statusOnly ? [] : peers).map(({ member }) => {
       const api = familyCare(owner!);
       return {
         queryKey: ["voice", owner, member.id],
@@ -64,6 +66,9 @@ export function FamilyPanel({
   if (!owner) return null;
   const partial =
     family.isError || (senior && alerts.isError) || medication || checkinFailed;
+  const sosBanner =
+    sos && (sos.callStatus === "CALLING" || sos.callStatus === "UNREACHED");
+  if (statusOnly && !sosBanner && !partial) return null;
   const local = process.env.EXPO_PUBLIC_LOCAL_PREVIEW === "true";
   const retry = async () => {
     setRetrying(true);
@@ -95,8 +100,8 @@ export function FamilyPanel({
     .filter(Boolean)
     .join(" ");
   return (
-    <View style={{ gap: 8 }}>
-      {sos && (sos.callStatus === "CALLING" || sos.callStatus === "UNREACHED") && (
+    <View style={{ gap: 8, marginBottom: statusOnly ? 16 : 0 }}>
+      {sosBanner && sos && (
         <Notice
           tone="warning"
           text={t(
@@ -118,7 +123,7 @@ export function FamilyPanel({
       ) : (
         <Body>{t(connected === owner ? "connectedCare" : "retryCare")}</Body>
       )}
-      {!family.isError &&
+      {!statusOnly && !family.isError &&
         peers.map(({ member }, index) => (
           <View key={member.id} style={{ gap: 8 }}>
             <Button

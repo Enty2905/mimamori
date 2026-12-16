@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Body, Button, Heading, Notice, Screen } from "../../components/CareUI";
+import { BackHeader, Body, Button, Heading, Notice, Screen } from "../../components/CareUI";
 import { useColors } from "../../core/theme/useTheme";
 import { useStepCounter } from "./useStepCounter";
 
@@ -78,7 +78,13 @@ export function StepCounterScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <Screen>
-        <Heading>{t("stepsDaily")}</Heading>
+        <BackHeader
+          title={t("stepsDaily")}
+          onBack={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace("/");
+          }}
+        />
         <Body
           size={40}
           style={{ fontWeight: "700", color: colors.primaryDark }}
@@ -115,14 +121,6 @@ export function StepCounterScreen() {
             </Body>
           </View>
         ))}
-        <Button
-          title={t("back")}
-          variant="secondary"
-          onPress={() => {
-            if (router.canGoBack()) router.back();
-            else router.replace("/");
-          }}
-        />
       </Screen>
     </SafeAreaView>
   );

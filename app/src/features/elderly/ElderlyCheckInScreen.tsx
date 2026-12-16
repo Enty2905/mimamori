@@ -10,14 +10,16 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../components/CareUI';
+import { BackIconButton } from '../../components/CareUI';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
 import { useAccessibilityStore } from '../../core/accessibility/useAccessibilityStore';
+import { useAuthStore } from '../../core/auth/useAuthStore';
 import { submitCheckin } from '../checkin/api';
 import { VoiceCheckin } from '../checkin/VoiceCheckin';
 import type { Answers } from '../checkin/voiceDraft';
+import { HeartRateTracker } from '../heart-rate/HeartRateScreen';
 import { CheckIn } from '../../core/api/contracts';
 
 interface CheckInOption {
@@ -279,11 +281,13 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
   const styles=buildStyles(colors);
 
   const { fs } = useAccessibilityStore();
+  const owner = useAuthStore((s) => s.userId);
+  const [mode, setMode] = useState<'manual' | 'voice' | 'vitals'>('manual');
   const [currentStep, setCurrentStep] = useState(1);
   const questionScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     questionScroll.current?.scrollTo({ y: 0, animated: false });
-  }, [currentStep]);
+  }, [currentStep, mode]);
   const [mood, setMood] = useState('NORMAL');
   const [physicalHealth, setPhysicalHealth] = useState('NORMAL');
   const [sleepQuality, setSleepQuality] = useState('GOOD');
@@ -369,19 +373,15 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
       <ScrollView style={styles.container} contentContainerStyle={styles.completedContainer}>
         {/* Screen 7: Header bar */}
         <View style={styles.completedHeaderBar}>
-          <TouchableOpacity
-            style={styles.backBtnCircle}
+          <BackIconButton
             onPress={() => {
               if (onSuccess) onSuccess();
             }}
-            activeOpacity={0.7}
-          >
-            <Feather name="chevron-left" size={24} color={colors.textPrimary} />
-          </TouchableOpacity>
+          />
           <View style={styles.headerTagPill}>
             <Text style={styles.headerTagText}>{tr("Hoàn thành điểm danh")}</Text>
           </View>
-          <View style={{ width: 40 }} />
+          <View style={{ width: 44 }} />
         </View>
 
         {/* Celebratory Check Circle with Confetti Petals */}
@@ -433,6 +433,21 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
           </View>
         ) : null}
 
+        {/* Quick measure heart rate & blood pressure right after check-in */}
+        <TouchableOpacity
+          style={[styles.secondaryActionBtn, { borderColor: colors.primary, backgroundColor: colors.surface }]}
+          onPress={() => {
+            setCompletedResult(null);
+            setMode('vitals');
+          }}
+          activeOpacity={0.8}
+        >
+          <MaterialCommunityIcons name="heart-pulse" size={18} color={colors.primary} style={{ marginRight: 8 }} />
+          <Text style={[styles.secondaryActionText, { color: colors.primary, fontSize: fs(15) }]}>
+            {t('measureHeartRateNow')}
+          </Text>
+        </TouchableOpacity>
+
         {/* Primary Action Button: Về trang chủ */}
         <TouchableOpacity
           style={styles.screen7DoneBtn}
@@ -447,38 +462,95 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
     );
   }
 
-  if (voiceMode) return <VoiceCheckin questions={QUESTIONS} onBack={() => setVoiceMode(false)}
-    submitting={submitting} onSubmit={handleSubmit} />;
   const selectedValue = getSelectedValue();
+  const modeTabs = [
+    { key: 'manual' as const, label: t('checkinModeManual'), icon: 'clipboard-check-outline' as const },
+    { key: 'voice' as const, label: t('checkinModeVoice'), icon: 'microphone-outline' as const },
+    { key: 'vitals' as const, label: t('checkinModeVitals'), icon: 'heart-pulse' as const },
+  ];
 
   return (
     <ScrollView ref={questionScroll} style={styles.container} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-      {/* Step Indicator Header */}
-      <View style={styles.stepHeader}>
-        <View style={styles.stepBadge}>
-          <Text style={[styles.stepBadgeText, { fontSize: fs(12) }]}>
-            {tr(currentQuestion.category)}{tr(" • BƯỚC ")}{currentStep}{tr("/")}{totalSteps}
-          </Text>
-        </View>
-        <Text style={[styles.questionTitle, { fontSize: fs(21) }]}>
-          {tr(currentQuestion.title)}
-        </Text>
-        <Text style={[styles.questionSubtitle, { fontSize: fs(13.5) }]}>
-          {tr(currentQuestion.subtitle)}
-        </Text>
+      {/* Unified Daily Check-in Hub Header + Mode Switcher */}
+      <View style={styles.hubHeader}>
+        <Text style={[styles.hubTitle, { fontSize: fs(23) }]}>{t('checkinHubTitle')}</Text>
+        <Text style={[styles.hubSubtitle, { fontSize: fs(13.5) }]}>{t('checkinHubSub')}</Text>
 
-        {/* Step Progress Bar */}
-        <View style={styles.progressBar}>
-          <View
-            style={[
-              styles.progressFill,
-              { width: `${(currentStep / totalSteps) * 100}%` },
-            ]}
-          />
+        <View style={styles.segmentWrap} accessibilityRole="tablist">
+          {modeTabs.map((tab) => {
+            const active = mode === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={[styles.segmentTab, active && styles.segmentTabActive]}
+                onPress={() => setMode(tab.key)}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityLabel={tab.label}
+                accessibilityState={{ selected: active }}
+              >
+                <MaterialCommunityIcons
+                  name={tab.icon}
+                  size={18}
+                  color={active ? colors.textInverse : colors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    { fontSize: fs(13) },
+                    active && styles.segmentLabelActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
 
-      {currentStep === 1 && <Button title={t('voiceCheckin')} onPress={() => setVoiceMode(true)} />}
+      {mode === 'voice' ? (
+        <VoiceCheckin
+          embedded
+          questions={QUESTIONS}
+          onBack={() => setMode('manual')}
+          submitting={submitting}
+          onSubmit={handleSubmit}
+        />
+      ) : mode === 'vitals' ? (
+        owner !== null ? <HeartRateTracker owner={owner} showTitle /> : null
+      ) : (
+        <>
+          {/* Step Indicator Header */}
+          <View style={styles.stepHeader}>
+            <View style={styles.stepBadgeRow}>
+              {currentStep > 1 && (
+                <BackIconButton onPress={handleBack} disabled={submitting} />
+              )}
+              <View style={styles.stepBadge}>
+                <Text style={[styles.stepBadgeText, { fontSize: fs(12) }]}>
+                  {tr(currentQuestion.category)}{tr(" • BƯỚC ")}{currentStep}{tr("/")}{totalSteps}
+                </Text>
+              </View>
+            </View>
+            <Text style={[styles.questionTitle, { fontSize: fs(21) }]}>
+              {tr(currentQuestion.title)}
+            </Text>
+            <Text style={[styles.questionSubtitle, { fontSize: fs(13.5) }]}>
+              {tr(currentQuestion.subtitle)}
+            </Text>
+
+            {/* Step Progress Bar */}
+            <View style={styles.progressBar}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${(currentStep / totalSteps) * 100}%` },
+                ]}
+              />
+            </View>
+          </View>
 
       {/* Options List with Dynamic Custom-Colored Icons & Matching Borders */}
       <View style={styles.optionsList}>
@@ -569,22 +641,10 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
         </View>
       )}
 
-      {/* Navigation Buttons */}
+      {/* Navigation Action Button */}
       <View style={styles.btnRow}>
-        {currentStep > 1 && (
-          <TouchableOpacity
-            style={styles.backBtn}
-            onPress={handleBack}
-            disabled={submitting}
-            activeOpacity={0.7}
-          >
-            <Feather name="arrow-left" size={16} color={colors.textSecondary} style={{ marginRight: 6 }} />
-            <Text style={[styles.backBtnText, { fontSize: fs(14) }]}>{tr("Quay lại")}</Text>
-          </TouchableOpacity>
-        )}
-
         <TouchableOpacity
-          style={[styles.nextBtn, currentStep === 1 && { flex: 1 }]}
+          style={[styles.nextBtn, { flex: 1 }]}
           onPress={handleNext}
           disabled={submitting}
           activeOpacity={0.8}
@@ -606,6 +666,8 @@ export const ElderlyCheckInScreen: React.FC<Props> = ({ onSuccess }) => {
           )}
         </TouchableOpacity>
       </View>
+        </>
+      )}
 
       <View style={{ height: 40 }} />
     </ScrollView>
@@ -621,16 +683,63 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 14,
   },
+  hubHeader: {
+    marginBottom: 18,
+  },
+  hubTitle: {
+    fontWeight: '900',
+    color: colors.textPrimary,
+    marginBottom: 2,
+  },
+  hubSubtitle: {
+    color: colors.textSecondary,
+    marginBottom: 14,
+  },
+  segmentWrap: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceWarm,
+    borderRadius: 16,
+    padding: 4,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+  },
+  segmentTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 46,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+  },
+  segmentTabActive: {
+    backgroundColor: colors.primary,
+    ...shadows.subtle,
+  },
+  segmentLabel: {
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  segmentLabelActive: {
+    color: colors.textInverse,
+  },
   stepHeader: {
     marginBottom: 20,
+  },
+  stepBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 10,
   },
   stepBadge: {
     backgroundColor: colors.primaryLight,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 8,
     alignSelf: 'flex-start',
-    marginBottom: 8,
   },
   stepBadgeText: {
     fontWeight: '800',
@@ -897,6 +1006,19 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.subtle,
+  },
+  secondaryActionBtn: {
+    flexDirection: 'row',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  secondaryActionText: {
+    fontWeight: '800',
   },
   screen7DoneBtnText: {
     color: colors.textInverse,

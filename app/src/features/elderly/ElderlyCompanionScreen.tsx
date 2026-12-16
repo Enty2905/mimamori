@@ -2,6 +2,7 @@ import { useOriginalLabels } from '../../core/localization/original';
 import { useColors } from '../../core/theme/useTheme';
 import { CareText as Text, CareTouchable as TouchableOpacity } from '../../components/CareText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAppWidth } from '../../core/theme/layout';
 import {
   View,
   StyleSheet,
@@ -10,7 +11,6 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  useWindowDimensions,
   Image,
   Modal,
   Alert,
@@ -77,7 +77,7 @@ export const ElderlyCompanionScreen: React.FC = () => {
   const styles = buildStyles(colors);
 
   const { fs } = useAccessibilityStore();
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const chat = useCompanion();
   const { t, i18n } = useTranslation();
   const { messages, loading, sending } = chat;
@@ -397,34 +397,6 @@ export const ElderlyCompanionScreen: React.FC = () => {
     });
   };
 
-  const toggleContinuousVoice = async () => {
-    if (continuousMode) {
-      continuousModeRef.current = false;
-      pendingAutoSpeakRef.current = false;
-      setContinuousMode(false);
-      clearNextTurnTimer();
-      await cancelListening();
-      await Speech.stop();
-      setSpeaking(false);
-      resetVoiceState();
-      return;
-    }
-    continuousModeRef.current = true;
-    setContinuousMode(true);
-    await beginListening();
-  };
-
-  const endContinuousMode = () => {
-    continuousModeRef.current = false;
-    pendingAutoSpeakRef.current = false;
-    setContinuousMode(false);
-    clearNextTurnTimer();
-    void cancelListening();
-    void Speech.stop();
-    setSpeaking(false);
-    resetVoiceState();
-  };
-
   const formatMessageTime = (isoString: string) => {
     try {
       const date = new Date(isoString);
@@ -443,59 +415,31 @@ export const ElderlyCompanionScreen: React.FC = () => {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 70 : 0}
       style={styles.container}
     >
-      {/* Companion Bar Header */}
+      {/* Compact Single-Row Companion Header */}
       <View style={styles.topBar}>
-        <View style={styles.topBarMain}>
-          <AIAvatar size={44} />
-          <View style={styles.topBarInfo}>
-            <Text style={[styles.companionName, { fontSize: fs(18) }]} numberOfLines={1}>
-              {tr('Trợ lý Mimamori AI')}
+        <AIAvatar size={40} />
+        <View style={styles.topBarInfo}>
+          <Text style={[styles.companionName, { fontSize: fs(17) }]} numberOfLines={1}>
+            {tr('Trợ lý Mimamori AI')}
+          </Text>
+          <View style={styles.onlineBadgeRow}>
+            <View style={styles.greenPulse} />
+            <Text style={[styles.onlineStatusText, { fontSize: fs(11.5) }]} numberOfLines={1}>
+              {tr('Trò chuyện cùng Mimamori')}
             </Text>
-            <View style={styles.onlineBadgeRow}>
-              <View style={styles.greenPulse} />
-              <Text style={[styles.onlineStatusText, { fontSize: fs(12) }]} numberOfLines={1}>
-                {tr('Trò chuyện cùng Mimamori')}
-              </Text>
-            </View>
           </View>
         </View>
-        <View style={styles.topActions}>
-          <TouchableOpacity
-            style={[styles.voiceTalkPill, continuousMode && styles.voiceTalkPillActive]}
-            onPress={() => void toggleContinuousVoice()}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel={t('voiceTalkBtn')}
-          >
-            <Feather
-              name={continuousMode ? 'phone-off' : 'mic'}
-              size={14}
-              color={continuousMode ? '#FFFFFF' : colors.primary}
-              style={{ marginRight: 5 }}
-            />
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.voiceHeaderText,
-                { fontSize: fs(12.5) },
-                continuousMode && { color: '#FFFFFF' },
-              ]}
-            >
-              {continuousMode ? tr('Tắt thoại') : t('voiceTalkBtn')}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.voiceHeaderPill, !canRead && { opacity: 0.45 }]}
-            disabled={!canRead}
-            onPress={() => void handleVoicePress()}
-            activeOpacity={0.7}
-          >
-            <Feather name="volume-2" size={14} color={colors.primary} style={{ marginRight: 5 }} />
-            <Text numberOfLines={1} style={[styles.voiceHeaderText, { fontSize: fs(12.5) }]}>
-              {t(speaking ? 'stopSpeaking' : 'readAloud')}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.voiceHeaderPill, !canRead && { opacity: 0.45 }]}
+          disabled={!canRead}
+          onPress={() => void handleVoicePress()}
+          activeOpacity={0.7}
+        >
+          <Feather name="volume-2" size={14} color={colors.primary} style={{ marginRight: 4 }} />
+          <Text numberOfLines={1} style={[styles.voiceHeaderText, { fontSize: fs(12) }]}>
+            {t(speaking ? 'stopSpeaking' : 'readAloud')}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {chat.error && (
@@ -626,14 +570,8 @@ export const ElderlyCompanionScreen: React.FC = () => {
         />
       )}
 
-      {/* Suggested Quick Question Chips */}
+      {/* Compact Quick Question Chips */}
       <View style={styles.suggestionsContainer}>
-        <View style={styles.suggestionsHeaderRow}>
-          <Feather name="help-circle" size={13} color={colors.primary} style={{ marginRight: 5 }} />
-          <Text style={[styles.suggestionsHeader, { fontSize: fs(12) }]}>
-            {tr('Gợi ý trò chuyện cùng trợ lý:')}
-          </Text>
-        </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -642,12 +580,14 @@ export const ElderlyCompanionScreen: React.FC = () => {
           {QUICK_PROMPTS.map((prompt) => (
             <TouchableOpacity
               key={prompt}
-              style={[styles.suggestionChip, { maxWidth: width - 48 }]}
+              style={[styles.suggestionChip, { maxWidth: Math.round(width * 0.72) }]}
               onPress={() => void handleSendMessage(t(prompt))}
               disabled={sending || !chat.conversation}
               activeOpacity={0.7}
             >
-              <Text style={[styles.suggestionChipText, { fontSize: fs(13) }]}>{t(prompt)}</Text>
+              <Text numberOfLines={1} style={[styles.suggestionChipText, { fontSize: fs(12.5) }]}>
+                {t(prompt)}
+              </Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -672,7 +612,16 @@ export const ElderlyCompanionScreen: React.FC = () => {
         onCancelListening={() => void cancelListening()}
         onRetryListening={() => void beginListening()}
         onDismissError={resetVoiceState}
-        onEndContinuousMode={endContinuousMode}
+        onEndContinuousMode={() => {
+          continuousModeRef.current = false;
+          pendingAutoSpeakRef.current = false;
+          setContinuousMode(false);
+          clearNextTurnTimer();
+          void cancelListening();
+          void Speech.stop();
+          setSpeaking(false);
+          resetVoiceState();
+        }}
         selectedImage={selectedImage ? { uri: selectedImage.uri, mimeType: selectedImage.mimeType } : null}
         onOpenImagePicker={handleOpenPhotoPicker}
         onClearSelectedImage={() => setSelectedImage(null)}
@@ -800,28 +749,20 @@ const buildStyles = (colors: typeof baseColors) =>
       backgroundColor: colors.background,
     },
     topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
       paddingHorizontal: 14,
-      paddingTop: 10,
-      paddingBottom: 10,
-      gap: 10,
+      paddingVertical: 8,
       backgroundColor: colors.surface,
       borderBottomWidth: 1,
       borderBottomColor: colors.borderLight,
       ...shadows.subtle,
     },
-    topBarMain: {
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
     topBarInfo: {
       flex: 1,
       marginLeft: 10,
+      marginRight: 8,
       minWidth: 0,
-    },
-    topActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
     },
     companionName: {
       fontWeight: '800',
@@ -830,7 +771,7 @@ const buildStyles = (colors: typeof baseColors) =>
     onlineBadgeRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginTop: 2,
+      marginTop: 1,
     },
     greenPulse: {
       width: 7,
@@ -843,30 +784,14 @@ const buildStyles = (colors: typeof baseColors) =>
       color: colors.textSecondary,
       fontWeight: '500',
     },
-    voiceTalkPill: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.primaryLight,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colors.primary,
-    },
-    voiceTalkPillActive: {
-      backgroundColor: colors.dangerText,
-      borderColor: colors.dangerText,
-    },
     voiceHeaderPill: {
-      flex: 1,
+      flexShrink: 0,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.primaryLight,
       paddingHorizontal: 10,
-      paddingVertical: 8,
+      paddingVertical: 7,
       borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.borderLight,
@@ -964,30 +889,21 @@ const buildStyles = (colors: typeof baseColors) =>
       marginLeft: 4,
     },
     suggestionsContainer: {
-      paddingHorizontal: 16,
-      paddingVertical: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
       backgroundColor: colors.surfaceWarm,
       borderTopWidth: 1,
       borderTopColor: colors.borderLight,
     },
-    suggestionsHeaderRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginBottom: 6,
-    },
-    suggestionsHeader: {
-      fontWeight: '700',
-      color: colors.textSecondary,
-    },
     chipsRow: {
       gap: 8,
-      paddingVertical: 4,
+      paddingVertical: 2,
     },
     suggestionChip: {
       backgroundColor: colors.surface,
       borderRadius: 14,
       paddingHorizontal: 12,
-      paddingVertical: 8,
+      paddingVertical: 7,
       borderWidth: 1,
       borderColor: colors.border,
     },

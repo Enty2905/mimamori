@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  BackHeader,
   Body,
   Button,
   Heading,
@@ -119,14 +120,12 @@ export function CircleScreen({ owner }: { owner: number }) {
   return (
     <SafeAreaView style={[styles.full, { backgroundColor: colors.background }]}>
       <Screen>
-        <Button
-          title={t("back")}
-          variant="secondary"
-          onPress={() =>
+        <BackHeader
+          title={t("nearbyTitle")}
+          onBack={() =>
             router.canGoBack() ? router.back() : router.replace("/")
           }
         />
-        <Heading>{t("nearbyTitle")}</Heading>
         {list.isPending && <Loading />}
         {stale && <Notice tone="warning" text={t("friendsLoad")} />}
         {change.isError && (
