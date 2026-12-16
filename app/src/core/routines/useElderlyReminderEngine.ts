@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useCallback } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
-import * as Notifications from 'expo-notifications';
+import { AppState, Platform, Vibration, type AppStateStatus } from 'react-native';
+import { getNativeNotifications } from '../notifications/nativeNotifications';
+import {
+  startReminderLoopSound,
+  stopReminderLoopSound,
+} from '../notifications/soundAlerts';
 import {
   useCareRoutineStore,
   extractHHmm,
@@ -31,22 +34,28 @@ const KIND_PRIORITY: Record<DueReminderKind, number> = {
 export function computeDueReminders(
   todayMeds: MedicationLog[],
   todayRoutine: DailyRoutineOverviewDto | null,
-  nowHHmm: string
+  nowHHmm: string,
+  nowMs: number = Date.now(),
 ): DueReminderItem[] {
   const items: DueReminderItem[] = [];
 
   for (const med of todayMeds) {
-    if (med.status !== 'PENDING') continue;
+    if (med.status !== 'PENDING' || med.canceled) continue;
     const hhmm = extractHHmm(med.scheduledTime);
-    if (!hhmm || hhmm > nowHHmm) continue;
+    if (med.scheduledAt && Number.isFinite(Date.parse(med.scheduledAt))) {
+      if (Date.parse(med.scheduledAt) > nowMs) continue;
+    } else if (!hhmm || hhmm > nowHHmm) {
+      continue;
+    }
 
+    const noteText = (med.instructions ?? med.instruction ?? '').trim();
     items.push({
       key: `MEDICATION:${med.id}`,
       kind: 'MEDICATION',
       logId: med.id,
       title: 'ĐẾN GIỜ UỐNG THUỐC',
-      subtitle: `${med.medicationName} • ${med.dosage}${med.instruction ? ` (${med.instruction})` : ''}`,
-      scheduledTime: hhmm,
+      subtitle: `${med.medicationName} • ${med.dosage}${noteText ? ` (${noteText})` : ''}`,
+      scheduledTime: hhmm ?? nowHHmm,
       confirmLabel: 'Tôi đã uống',
     });
   }
@@ -95,64 +104,18 @@ export function computeDueReminders(
   });
 }
 
-// Shared singleton audio player controller so confirming from any screen stops sound synchronously.
-let sharedPlayer: AudioPlayer | null = null;
-let isSoundActive = false;
-let soundSessionSeq = 0;
 let notificationHandlerConfigured = false;
 
 export async function startReminderSound(): Promise<void> {
-  if (isSoundActive) return;
-  const currentSeq = ++soundSessionSeq;
-
-  try {
-    await setAudioModeAsync({ playsInSilentMode: true });
-  } catch {
-    // Ignore audio mode errors on unsupported environments
-  }
-
-  if (currentSeq !== soundSessionSeq) {
-    return;
-  }
-
-  try {
-    if (!sharedPlayer) {
-      const chimeAsset = require('../../../assets/sounds/reminder_chime.wav');
-      sharedPlayer = createAudioPlayer(chimeAsset);
-    }
-    if (currentSeq !== soundSessionSeq) {
-      return;
-    }
-    sharedPlayer.muted = false;
-    sharedPlayer.volume = 1;
-    sharedPlayer.loop = true;
-    sharedPlayer.play();
-    isSoundActive = currentSeq === soundSessionSeq;
-  } catch {
-    isSoundActive = false;
-  }
+  await startReminderLoopSound();
 }
 
 export function stopReminderSoundImmediately(): void {
-  soundSessionSeq += 1;
-  isSoundActive = false;
-  try {
-    if (sharedPlayer) {
-      sharedPlayer.muted = true;
-      sharedPlayer.volume = 0;
-      sharedPlayer.loop = false;
-      sharedPlayer.pause();
-      sharedPlayer.seekTo(0).catch(() => {});
-      sharedPlayer.remove();
-      sharedPlayer = null;
-    }
-  } catch {
-    sharedPlayer = null;
-  }
+  stopReminderLoopSound();
 }
 
 export function releaseReminderSound(): void {
-  stopReminderSoundImmediately();
+  stopReminderLoopSound();
 }
 
 export function muteCurrentDueReminders(kind?: 'MEDICATION' | 'WATER' | 'SLEEP'): void {
@@ -167,6 +130,8 @@ export function muteCurrentDueReminders(kind?: 'MEDICATION' | 'WATER' | 'SLEEP')
 }
 
 export async function dismissReminderNotifications(): Promise<void> {
+  const Notifications = getNativeNotifications();
+  if (!Notifications) return;
   try {
     await Notifications.dismissAllNotificationsAsync();
   } catch {
@@ -250,6 +215,8 @@ export function useElderlyReminderEngine(enabled: boolean) {
   // Configure local notification permissions & foreground handler safely
   useEffect(() => {
     if (!enabled) return;
+    const Notifications = getNativeNotifications();
+    if (!Notifications) return;
 
     try {
       if (!notificationHandlerConfigured) {
@@ -335,22 +302,32 @@ export function useElderlyReminderEngine(enabled: boolean) {
       return;
     }
 
-    // Present local notification once per newly-due reminder
+    // Present local notification & vibration once per newly-due reminder
+    const Notifications = getNativeNotifications();
     for (const item of dueReminders) {
       if (!notifiedKeysRef.current.has(item.key)) {
         notifiedKeysRef.current.add(item.key);
-        try {
-          Notifications.scheduleNotificationAsync({
-            content: {
-              title: item.title,
-              body: `${item.subtitle} (${item.scheduledTime})`,
-              sound: 'default',
-              data: { key: item.key, kind: item.kind, logId: item.logId },
-            },
-            trigger: null,
-          }).catch(() => {});
-        } catch {
-          // Safe guard for Expo Go
+        if (Platform.OS !== 'web' && !process.env.JEST_WORKER_ID) {
+          try {
+            Vibration.vibrate([0, 280, 160, 280]);
+          } catch {
+            /* Vibration unavailable in simulator/unsupported devices */
+          }
+        }
+        if (Notifications) {
+          try {
+            Notifications.scheduleNotificationAsync({
+              content: {
+                title: item.title,
+                body: `${item.subtitle} (${item.scheduledTime})`,
+                sound: 'default',
+                data: { key: item.key, kind: item.kind, logId: item.logId },
+              },
+              trigger: null,
+            }).catch(() => {});
+          } catch {
+            // Safe guard for Expo Go
+          }
         }
       }
     }

@@ -81,7 +81,7 @@ export function CareUpdatesRuntime() {
       })
         .catch(() => {
           if (!current.signal.aborted) {
-            refresh();
+            if (fallbackPoll === undefined) refresh();
             startFallbackPoll();
           }
         })
@@ -91,7 +91,7 @@ export function CareUpdatesRuntime() {
           connection = undefined;
           startFallbackPoll();
           retry = setTimeout(connect, retryDelay);
-          retryDelay = Math.min(Math.round(retryDelay * 1.5), 5_000);
+          retryDelay = Math.min(Math.round(retryDelay * 1.5), 15_000);
         });
     };
 

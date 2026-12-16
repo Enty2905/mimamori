@@ -5,37 +5,97 @@ import { Feather } from '@expo/vector-icons';
 import { careApi } from '../api/careApi';
 import { CareAlert } from '../api/contracts';
 import { familyCare, FamilyMessage } from '../api/familyCare';
+import { Contact, loadInbox } from '../api/inbox';
 import { useColors } from '../theme/useTheme';
 import { shadows } from '../theme/colors';
 import { useAccessibilityStore } from '../accessibility/useAccessibilityStore';
 import { useOriginalLabels } from '../localization/original';
 import { getNativeNotifications } from './nativeNotifications';
+import { playAlertSound, playMessageSound } from './soundAlerts';
 import { CareText as Text, CareTouchable as TouchableOpacity } from '../../components/CareText';
 
-type TargetTab = 'alerts' | 'family' | 'home' | 'profile';
+export type BannerTargetTab = 'alerts' | 'family' | 'home' | 'profile' | 'inbox';
 
 interface BannerItem {
   id: string;
   tone: 'danger' | 'warning' | 'success' | 'info';
   title: string;
   body: string;
-  target: TargetTab;
+  target: BannerTargetTab;
   actionLabel: string;
 }
 
 const Notifications = getNativeNotifications();
+let channelsConfigured = false;
 
-function notifyDevice(title: string, body: string, urgent: boolean) {
-  if (Platform.OS !== 'web') {
+async function ensureNotificationChannels() {
+  if (!Notifications || Platform.OS !== 'android' || channelsConfigured) return;
+  channelsConfigured = true;
+  try {
+    await Notifications.setNotificationChannelAsync('alerts', {
+      name: 'Cảnh báo khẩn & Sức khỏe',
+      importance: Notifications.AndroidImportance.MAX,
+      sound: 'default',
+    });
+    await Notifications.setNotificationChannelAsync('messages', {
+      name: 'Tin nhắn gia đình',
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: 'default',
+    });
+  } catch {
+    /* Channel setup best-effort */
+  }
+}
+
+function caregiverAlertTitle(alert: CareAlert, tr: (s: string) => string) {
+  if (alert.alertType === 'EMERGENCY' || alert.severity === 'CRITICAL') {
+    return tr('Tín hiệu khẩn cấp SOS');
+  }
+  switch (alert.alertType) {
+    case 'MISSED_MEDICATION':
+      return tr('Cảnh báo chưa uống thuốc');
+    case 'MISSED_CHECKIN':
+      return tr('Cảnh báo chưa điểm danh');
+    case 'CHECKIN_CONCERN':
+      return tr('Cảnh báo sức khỏe bất thường');
+    default:
+      return tr('Cảnh báo sức khỏe mới');
+  }
+}
+
+function notifyDevice(
+  title: string,
+  body: string,
+  kind: 'alert' | 'message',
+  urgent: boolean,
+) {
+  if (Platform.OS !== 'web' && !process.env.JEST_WORKER_ID) {
     try {
-      Vibration.vibrate(urgent ? [0, 320, 140, 320] : 180);
+      Vibration.vibrate(
+        urgent ? [0, 320, 140, 320] : kind === 'alert' ? [0, 220, 100, 220] : 160,
+      );
     } catch {
       /* Vibration unavailable on unsupported simulator/runtime */
     }
   }
+
+  if (kind === 'alert') {
+    void playAlertSound(urgent);
+  } else {
+    void playMessageSound();
+  }
+
   if (Notifications) {
+    void ensureNotificationChannels();
     void Notifications.scheduleNotificationAsync({
-      content: { title, body, sound: true },
+      content: {
+        title,
+        body,
+        sound: 'default',
+        ...(Platform.OS === 'android'
+          ? { channelId: kind === 'alert' ? 'alerts' : 'messages' }
+          : {}),
+      },
       trigger: null,
     }).catch(() => {});
   }
@@ -50,7 +110,7 @@ export function LiveCareBanner({
   userId: number | null;
   role: 'ELDERLY' | 'CAREGIVER' | null;
   alerts: CareAlert[] | undefined;
-  onOpenTarget: (target: TargetTab) => void;
+  onOpenTarget: (target: BannerTargetTab) => void;
 }) {
   const colors = useColors();
   const { fs } = useAccessibilityStore();
@@ -62,6 +122,20 @@ export function LiveCareBanner({
     enabled: userId !== null,
     queryFn: careApi.family,
     refetchInterval: 4000,
+  });
+
+  const inboxQuery = useQuery({
+    queryKey: ['inbox', userId],
+    enabled: userId !== null,
+    refetchInterval: 4000,
+    retry: false,
+    queryFn: async ({ signal }): Promise<Contact[]> => {
+      try {
+        return await loadInbox(userId!, signal);
+      } catch {
+        return [];
+      }
+    },
   });
 
   const acceptedPeers = useMemo(
@@ -94,6 +168,8 @@ export function LiveCareBanner({
   const seenLinksRef = useRef<Map<number, string>>(new Map());
   const chatSeededRef = useRef<Set<number>>(new Set());
   const seenMsgUidsRef = useRef<Set<string>>(new Set());
+  const friendInboxSeededRef = useRef(false);
+  const seenFriendSentRef = useRef<Map<string, string>>(new Map());
 
   // Reset tracking when account switches
   useEffect(() => {
@@ -105,6 +181,8 @@ export function LiveCareBanner({
       seenLinksRef.current = new Map();
       chatSeededRef.current = new Set();
       seenMsgUidsRef.current = new Set();
+      friendInboxSeededRef.current = false;
+      seenFriendSentRef.current = new Map();
       setBanner(null);
     }
   }, [userId]);
@@ -128,7 +206,7 @@ export function LiveCareBanner({
       if (!prev) {
         if (role === 'CAREGIVER' && !a.isResolved) {
           const urgent = a.alertType === 'EMERGENCY' || a.severity === 'CRITICAL';
-          const title = urgent ? tr('Tín hiệu khẩn cấp SOS') : tr('Cảnh báo sức khỏe mới');
+          const title = caregiverAlertTitle(a, tr);
           const body = `${a.elderlyName ? `${a.elderlyName}: ` : ''}${a.description}`;
           nextBanner = {
             id: `alert-${a.id}`,
@@ -176,7 +254,12 @@ export function LiveCareBanner({
 
     if (nextBanner) {
       setBanner(nextBanner);
-      notifyDevice(nextBanner.title, nextBanner.body, nextBanner.tone === 'danger');
+      notifyDevice(
+        nextBanner.title,
+        nextBanner.body,
+        role === 'CAREGIVER' ? 'alert' : 'message',
+        nextBanner.tone === 'danger',
+      );
     }
   }, [alerts, role, tr, userId]);
 
@@ -219,11 +302,11 @@ export function LiveCareBanner({
 
     if (nextBanner) {
       setBanner(nextBanner);
-      notifyDevice(nextBanner.title, nextBanner.body, false);
+      notifyDevice(nextBanner.title, nextBanner.body, 'message', false);
     }
   }, [familyQuery.data, role, tr, userId]);
 
-  // Monitor live Family Chat messages (text + voice) across all tabs
+  // Monitor live Family Chat messages (text + voice + image) across all tabs
   const latestChatSignature = chatQueries
     .map((q, i) => `${acceptedPeers[i]?.member.id ?? 0}:${q.data?.at(-1)?.uid ?? ''}`)
     .join('|');
@@ -251,8 +334,10 @@ export function LiveCareBanner({
             body:
               m.kind === 'TEXT' && m.text
                 ? m.text
-                : tr('Vừa gửi một tin nhắn thoại mới.'),
-            target: role === 'ELDERLY' ? 'home' : 'family',
+                : m.kind === 'IMAGE'
+                  ? tr('Vừa gửi một hình ảnh mới.')
+                  : tr('Vừa gửi một tin nhắn thoại mới.'),
+            target: 'inbox',
             actionLabel: tr('Xem ngay'),
           };
         }
@@ -260,10 +345,56 @@ export function LiveCareBanner({
     });
     if (nextBanner) {
       setBanner(nextBanner);
-      notifyDevice((nextBanner as BannerItem).title, (nextBanner as BannerItem).body, false);
+      notifyDevice(
+        (nextBanner as BannerItem).title,
+        (nextBanner as BannerItem).body,
+        'message',
+        false,
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latestChatSignature, role, userId]);
+
+  // Monitor live Friend Chat messages via inbox updates
+  const friendSignature = (inboxQuery.data ?? [])
+    .filter((c) => c.kind === 'FRIEND')
+    .map((c) => `${c.handle}:${c.lastSent ?? ''}:${c.preview ?? ''}`)
+    .join('|');
+
+  useEffect(() => {
+    const contacts = (inboxQuery.data ?? []).filter((c) => c.kind === 'FRIEND');
+    if (!userId || !role) return;
+    if (!friendInboxSeededRef.current) {
+      for (const c of contacts) {
+        if (c.lastSent) seenFriendSentRef.current.set(c.handle, c.lastSent);
+      }
+      friendInboxSeededRef.current = true;
+      return;
+    }
+
+    let nextBanner: BannerItem | null = null;
+    for (const c of contacts) {
+      if (!c.lastSent) continue;
+      const prevSent = seenFriendSentRef.current.get(c.handle);
+      if (prevSent !== c.lastSent) {
+        seenFriendSentRef.current.set(c.handle, c.lastSent);
+        if (c.preview) {
+          nextBanner = {
+            id: `friend-msg-${c.handle}-${c.lastSent}`,
+            tone: 'info',
+            title: `${tr('Tin nhắn từ')} ${c.name || `Bạn ${c.handle.slice(0, 5).toUpperCase()}`}`,
+            body: c.preview,
+            target: 'inbox',
+            actionLabel: tr('Xem ngay'),
+          };
+        }
+      }
+    }
+    if (nextBanner) {
+      setBanner(nextBanner);
+      notifyDevice(nextBanner.title, nextBanner.body, 'message', false);
+    }
+  }, [friendSignature, inboxQuery.data, role, tr, userId]);
 
   // Auto-hide non-urgent banners after 7s
   useEffect(() => {

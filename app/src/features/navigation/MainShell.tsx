@@ -40,6 +40,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { careApi } from "../../core/api/careApi";
 import { LiveCareBanner } from "../../core/notifications/LiveCareBanner";
+import { ElderlyReminderModalBar } from "../../components/ElderlyReminderModalBar";
+import { useElderlyReminderEngine } from "../../core/routines/useElderlyReminderEngine";
+import { useCareRoutineStore } from "../../core/routines/useCareRoutineStore";
 
 export function MainShell({
   initialElderlyTab = "home",
@@ -66,10 +69,15 @@ export function MainShell({
   const openAlerts =
     alerts.data?.filter((alert) => !alert.isResolved).length ?? 0;
   const { fs } = useAccessibilityStore();
+  const reminder = useElderlyReminderEngine(isAuthenticated && role === "ELDERLY");
+  const confirmingKey = useCareRoutineStore((s) => s.confirmingKey);
   const [elderlyTab, setElderlyTab] = useState<
     "home" | "medication" | "companion" | "checkin" | "profile" | "inbox"
   >(initialElderlyTab);
   const [caregiverTab, setCaregiverTab] = useState(initialCaregiverTab);
+  const [profileReturnTab, setProfileReturnTab] = useState<
+    "inbox" | "home" | "dashboard" | null
+  >(null);
 
   useEffect(() => {
     checkAuth();
@@ -112,8 +120,20 @@ export function MainShell({
 
   const isElderly = role === "ELDERLY";
   const inInbox = (isElderly ? elderlyTab : caregiverTab) === "inbox";
-  const openProfile = () =>
-    isElderly ? setElderlyTab("profile") : setCaregiverTab("settings");
+  const openProfileFrom = (from: "inbox" | "home" | "dashboard") => {
+    setProfileReturnTab(from);
+    if (isElderly) setElderlyTab("profile");
+    else setCaregiverTab("settings");
+  };
+  const backFromProfile = () => {
+    const dest = profileReturnTab ?? (isElderly ? "home" : "dashboard");
+    setProfileReturnTab(null);
+    if (isElderly) {
+      setElderlyTab(dest === "inbox" ? "inbox" : "home");
+    } else {
+      setCaregiverTab(dest === "inbox" ? "inbox" : "dashboard");
+    }
+  };
   const tabs = isElderly
     ? ([
         { key: "home", label: tr("Trang chủ"), icon: "home-outline" },
@@ -138,16 +158,45 @@ export function MainShell({
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
       <StatusBar style="dark" />
 
+      {/* Medication & daily routine alarm banner + looping sound */}
+      {isElderly && reminder.activeAlarmReminder && (
+        <ElderlyReminderModalBar
+          reminder={reminder.activeAlarmReminder}
+          extraDueCount={Math.max(0, reminder.dueReminders.length - 1)}
+          isConfirming={confirmingKey === reminder.activeAlarmReminder.key}
+          isMuted={reminder.isAlarmMuted}
+          onConfirm={(item) => {
+            void reminder.confirmReminder(item);
+          }}
+          onToggleMute={
+            reminder.isAlarmMuted ? reminder.unmuteAlarm : reminder.muteAlarm
+          }
+        />
+      )}
+
       {/* Real-time simultaneous notifications banner */}
       <LiveCareBanner
         userId={userId}
         role={role}
         alerts={alerts.data}
         onOpenTarget={(target) => {
+          setProfileReturnTab(null);
           if (isElderly) {
-            setElderlyTab(target === "profile" ? "profile" : "home");
+            setElderlyTab(
+              target === "profile"
+                ? "profile"
+                : target === "inbox"
+                  ? "inbox"
+                  : "home",
+            );
           } else {
-            setCaregiverTab(target === "alerts" ? "alerts" : "family");
+            setCaregiverTab(
+              target === "alerts"
+                ? "alerts"
+                : target === "inbox"
+                  ? "inbox"
+                  : "family",
+            );
           }
         }}
       />
@@ -159,26 +208,36 @@ export function MainShell({
             key={userId}
             owner={userId}
             senior={isElderly}
-            onProfile={openProfile}
+            onProfile={() => openProfileFrom("inbox")}
           />
         )}
         {isElderly ? (
           <>
             {elderlyTab === "home" && (
-              <ElderlyHomeScreen onNavigateTab={setElderlyTab} />
+              <ElderlyHomeScreen
+                onNavigateTab={(tab) => {
+                  if (tab === "profile") openProfileFrom("home");
+                  else setElderlyTab(tab);
+                }}
+              />
             )}
             {elderlyTab === "medication" && <ElderlyMedicationScreen />}
             {elderlyTab === "companion" && <ElderlyCompanionScreen />}
             {elderlyTab === "checkin" && (
               <ElderlyCheckInScreen onSuccess={() => setElderlyTab("home")} />
             )}
-            {elderlyTab === "profile" && <AccountSettingsScreen key={userId} />}
+            {elderlyTab === "profile" && (
+              <AccountSettingsScreen key={userId} onBack={backFromProfile} />
+            )}
           </>
         ) : (
           <>
             {caregiverTab === "dashboard" && (
               <CaregiverDashboardScreen
-                onNavigateTab={(tab) => setCaregiverTab(tab)}
+                onNavigateTab={(tab) => {
+                  if (tab === "settings") openProfileFrom("dashboard");
+                  else setCaregiverTab(tab);
+                }}
               />
             )}
             {caregiverTab === "alerts" && <CaregiverAlertsScreen />}
@@ -187,6 +246,7 @@ export function MainShell({
             {caregiverTab === "settings" && (
               <AccountSettingsScreen
                 key={userId}
+                onBack={backFromProfile}
                 onOpenFamily={() => setCaregiverTab("family")}
               />
             )}
@@ -213,6 +273,7 @@ export function MainShell({
               }
               accessibilityState={{ selected }}
               onPress={() => {
+                setProfileReturnTab(null);
                 const key = tab.key;
                 if (key === "inbox" || key === "medication") {
                   if (isElderly) setElderlyTab(key);

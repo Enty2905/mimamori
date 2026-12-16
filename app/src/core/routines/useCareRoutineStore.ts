@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiClient } from '../api/client';
+import { queryClient } from '../api/queryClient';
 
 export interface MedicationLog {
   id: number;
@@ -8,11 +9,14 @@ export interface MedicationLog {
   medicationName: string;
   dosage: string;
   scheduledTime: string;
+  scheduledAt?: string;
+  canceled?: boolean;
   takenTime?: string | null;
   actualTakenTime?: string | null;
   status: 'PENDING' | 'TAKEN' | 'MISSED' | 'SKIPPED';
-  instruction?: string;
-  notes?: string;
+  instruction?: string | null;
+  instructions?: string | null;
+  notes?: string | null;
 }
 
 export interface CareRoutineLogDto {
@@ -181,7 +185,8 @@ export const useCareRoutineStore = create<CareRoutineState>((set, get) => ({
         method: 'POST',
         body: JSON.stringify({
           status: 'TAKEN',
-          note: note ?? 'Tôi đã uống thuốc đúng giờ',
+          confirmedAt: new Date().toISOString(),
+          notes: note ?? 'Tôi đã uống thuốc đúng giờ',
         }),
       });
 
@@ -192,7 +197,11 @@ export const useCareRoutineStore = create<CareRoutineState>((set, get) => ({
           ),
           mutedReminderKeys: state.mutedReminderKeys.filter((k) => k !== key),
         }));
-        await get().fetchElderlyTodayData(true);
+        await Promise.all([
+          get().fetchElderlyTodayData(true),
+          queryClient.invalidateQueries({ queryKey: ['doses'] }),
+          queryClient.invalidateQueries({ queryKey: ['overview'] }),
+        ]);
         return true;
       }
       return false;
