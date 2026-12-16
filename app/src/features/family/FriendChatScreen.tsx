@@ -1,8 +1,9 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { z } from "zod";
-import { Button, Notice } from "../../components/CareUI";
+import { BackIconButton, Notice } from "../../components/CareUI";
 import { useAuthStore } from "../../core/auth/useAuthStore";
 import { useColors } from "../../core/theme/useTheme";
 import { ChatRoom } from "./ChatRoom";
@@ -25,10 +26,10 @@ export function FriendChatScreen({ handle }: { handle: string }) {
           onBack={back}
         />
       ) : (
-        <>
-          <Button title={t("back")} variant="secondary" onPress={back} />
+        <View style={{ padding: 16, gap: 12 }}>
+          <BackIconButton onPress={back} />
           <Notice tone="warning" text={t("inboxGone")} />
-        </>
+        </View>
       )}
     </SafeAreaView>
   );

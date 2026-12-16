@@ -9,6 +9,8 @@ import {
 import {
   View,
   AppState,
+  Image,
+  Modal,
   Pressable,
   ActivityIndicator,
   Keyboard,
@@ -25,6 +27,7 @@ import { chatChannel } from "../../core/api/inbox";
 import { ApiError } from "../../core/api/client";
 import { useColors } from "../../core/theme/useTheme";
 import { useAccessibilityStore } from "../../core/accessibility/useAccessibilityStore";
+import { pickImageFromSource, type PickedImagePayload } from "../../core/utils/imagePickerHelper";
 import type { AudioPlayer, AudioRecorder } from "expo-audio";
 import type { File } from "expo-file-system";
 
@@ -94,6 +97,9 @@ export function VoiceBox({
   const [feedback, setFeedback] = useState("");
   const [textMsg, setTextMsg] = useState("");
   const [sendingText, setSendingText] = useState(false);
+  const [selectedImage, setSelectedImage] = useState<PickedImagePayload | null>(null);
+  const [imagePickerOpen, setImagePickerOpen] = useState(false);
+  const [zoomUri, setZoomUri] = useState<string | null>(null);
 
   function stopPlayer() {
     player.current?.remove();
@@ -158,21 +164,47 @@ export function VoiceBox({
 
   async function handleSendText() {
     const trimmed = textMsg.trim();
-    if (!trimmed || sendingText) return;
+    if ((!trimmed && !selectedImage) || sendingText) return;
     setSendingText(true);
     setFeedback("");
     try {
-      if (pendingText.current?.text !== trimmed)
-        pendingText.current = { id: randomUUID(), text: trimmed };
-      await api.sendText(pendingText.current.id, trimmed);
-      pendingText.current = null;
-      setTextMsg("");
-      setFeedback("familyMsgSent");
-      await refreshMessages();
+      if (selectedImage) {
+        await api.sendImage(
+          randomUUID(),
+          selectedImage.base64,
+          selectedImage.mimeType,
+          trimmed || undefined,
+        );
+        setSelectedImage(null);
+        setTextMsg("");
+        setFeedback("inboxImageSent");
+        await refreshMessages();
+      } else {
+        if (pendingText.current?.text !== trimmed)
+          pendingText.current = { id: randomUUID(), text: trimmed };
+        await api.sendText(pendingText.current.id, trimmed);
+        pendingText.current = null;
+        setTextMsg("");
+        setFeedback("familyMsgSent");
+        await refreshMessages();
+      }
     } catch {
       setFeedback("voiceFail");
     } finally {
       setSendingText(false);
+    }
+  }
+
+  async function handlePickPhoto(source: "camera" | "library") {
+    setImagePickerOpen(false);
+    try {
+      const picked = await pickImageFromSource(source);
+      if (picked) {
+        setSelectedImage(picked);
+        setFeedback("");
+      }
+    } catch {
+      setFeedback("voiceFail");
     }
   }
 
@@ -308,7 +340,7 @@ export function VoiceBox({
     />
   );
   const idle = mode === "idle";
-  const ready = !!textMsg.trim() && !sendingText;
+  const ready = (!!textMsg.trim() || !!selectedImage) && !sendingText;
   return (
     <View
       style={
@@ -345,7 +377,8 @@ export function VoiceBox({
           >
             {messages.map((m, index) => {
               // The live banner also fills the family query with raw sender IDs.
-              const mine = "sender" in m ? m.sender === owner : m.mine;
+              const mine =
+                typeof m.sender === "number" ? m.sender === owner : m.mine;
               const date = new Date(m.sent);
               const time = date.toLocaleTimeString(i18n.language, {
                 hour: "2-digit",
@@ -380,7 +413,32 @@ export function VoiceBox({
                       {day}
                     </Body>
                   )}
-                  {m.kind === "TEXT" ? (
+                  {m.kind === "IMAGE" && m.imageBase64 ? (
+                    <View style={[...bubble, styles.imageBubble]}>
+                      <Pressable
+                        onPress={() =>
+                          setZoomUri(
+                            `data:${m.imageMimeType || "image/jpeg"};base64,${m.imageBase64}`,
+                          )
+                        }
+                      >
+                        <Image
+                          source={{
+                            uri: `data:${m.imageMimeType || "image/jpeg"};base64,${m.imageBase64}`,
+                          }}
+                          style={styles.chatImage}
+                          resizeMode="cover"
+                        />
+                      </Pressable>
+                      {!!m.text && <Body style={{ color: ink }}>{m.text}</Body>}
+                      <Body
+                        size={14}
+                        style={{ alignSelf: "flex-end", color: meta }}
+                      >
+                        {time}
+                      </Body>
+                    </View>
+                  ) : m.kind === "TEXT" ? (
                     <View style={bubble}>
                       <Body style={{ color: ink }}>{m.text}</Body>
                       <Body
@@ -431,7 +489,9 @@ export function VoiceBox({
             styles.feedback,
             {
               color:
-                feedback === "voiceSent" || feedback === "familyMsgSent"
+                feedback === "voiceSent" ||
+                feedback === "familyMsgSent" ||
+                feedback === "inboxImageSent"
                   ? colors.primary
                   : colors.dangerText,
             },
@@ -453,6 +513,34 @@ export function VoiceBox({
             : styles.stack
         }
       >
+        {selectedImage && (
+          <View
+            style={[
+              styles.imageDraftRow,
+              { backgroundColor: colors.surfaceWarm, borderColor: colors.border },
+            ]}
+          >
+            <Image
+              source={{ uri: selectedImage.uri }}
+              style={styles.imageDraftThumb}
+              resizeMode="cover"
+            />
+            <Body size={14} style={{ flex: 1, color: colors.textSecondary }}>
+              {t("inboxImage")}
+            </Body>
+            <Pressable
+              accessibilityLabel={t("cancel")}
+              onPress={() => setSelectedImage(null)}
+              style={[styles.iconSmall, { backgroundColor: colors.surface }]}
+            >
+              <MaterialCommunityIcons
+                name="close"
+                size={18}
+                color={colors.textPrimary}
+              />
+            </Pressable>
+          </View>
+        )}
         {standalone && idle ? (
           <View style={styles.line}>
             <Pressable
@@ -473,7 +561,28 @@ export function VoiceBox({
               <MaterialCommunityIcons
                 name="microphone-outline"
                 color={colors.primary}
-                size={30}
+                size={24}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("inboxSendImage")}
+              onPress={() => {
+                Keyboard.dismiss();
+                setImagePickerOpen(true);
+              }}
+              style={({ pressed }) => [
+                styles.icon,
+                {
+                  backgroundColor: colors.primaryLight,
+                  opacity: pressed ? 0.6 : 1,
+                },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="image-outline"
+                color={colors.primary}
+                size={24}
               />
             </Pressable>
             <View style={styles.full}>{input}</View>
@@ -496,7 +605,7 @@ export function VoiceBox({
               ) : (
                 <MaterialCommunityIcons
                   name="send"
-                  size={26}
+                  size={22}
                   color={ready ? colors.textInverse : colors.textSecondary}
                 />
               )}
@@ -513,11 +622,22 @@ export function VoiceBox({
               onPress={() => void handleSendText()}
             />
             {idle && (
-              <Button
-                title={t("familyVoiceStart")}
-                variant="secondary"
-                onPress={() => void run("start")}
-              />
+              <View style={styles.controls}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title={t("familyVoiceStart")}
+                    variant="secondary"
+                    onPress={() => void run("start")}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    title={t("inboxSendImage")}
+                    variant="secondary"
+                    onPress={() => setImagePickerOpen(true)}
+                  />
+                </View>
+              </View>
             )}
           </>
         )}
@@ -546,6 +666,66 @@ export function VoiceBox({
           </Body>
         )}
       </View>
+
+      <Modal
+        visible={imagePickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setImagePickerOpen(false)}
+      >
+        <Pressable
+          style={styles.sheetBackdrop}
+          onPress={() => setImagePickerOpen(false)}
+        >
+          <Pressable
+            style={[
+              styles.sheetCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+            onPress={() => {}}
+          >
+            <Body style={{ fontWeight: "700" }}>{t("inboxSendImage")}</Body>
+            <Button
+              title={t("inboxPickCamera")}
+              onPress={() => void handlePickPhoto("camera")}
+            />
+            <Button
+              title={t("inboxPickLibrary")}
+              variant="secondary"
+              onPress={() => void handlePickPhoto("library")}
+            />
+            <Button
+              title={t("cancel")}
+              variant="secondary"
+              onPress={() => setImagePickerOpen(false)}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal
+        visible={!!zoomUri}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setZoomUri(null)}
+      >
+        <View style={styles.zoomBackdrop}>
+          <Pressable
+            accessibilityLabel={t("cancel")}
+            onPress={() => setZoomUri(null)}
+            style={styles.zoomClose}
+          >
+            <MaterialCommunityIcons name="close" size={26} color="#FFFFFF" />
+          </Pressable>
+          {zoomUri && (
+            <Image
+              source={{ uri: zoomUri }}
+              style={styles.zoomImg}
+              resizeMode="contain"
+            />
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -590,14 +770,79 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   icon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
   },
+  iconSmall: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  imageBubble: {
+    padding: 8,
+    gap: 6,
+  },
+  chatImage: {
+    width: 210,
+    height: 170,
+    borderRadius: 12,
+  },
+  imageDraftRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  imageDraftThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    justifyContent: "flex-end",
+    padding: 16,
+  },
+  sheetCard: {
+    borderRadius: 20,
+    padding: 16,
+    gap: 10,
+    borderWidth: 1,
+  },
+  zoomBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  zoomClose: {
+    position: "absolute",
+    top: 24,
+    right: 20,
+    zIndex: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomImg: {
+    width: "100%",
+    height: "82%",
+  },
   input: {
-    minHeight: 56,
+    minHeight: 48,
     maxHeight: 108,
     borderRadius: 22,
     paddingHorizontal: 14,

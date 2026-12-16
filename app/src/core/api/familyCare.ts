@@ -4,11 +4,13 @@ import { requestData } from "./client";
 const clip = z.object({ id: z.number(), sender: z.number(), sent: z.string() });
 const familyMessage = z.object({
   uid: z.string(),
-  kind: z.enum(["TEXT", "VOICE"]),
+  kind: z.enum(["TEXT", "VOICE", "IMAGE"]),
   id: z.number(),
   sender: z.number(),
   text: z.string().nullable(),
   sent: z.string(),
+  imageBase64: z.string().nullish(),
+  imageMimeType: z.string().nullish(),
 });
 export type FamilyMessage = z.infer<typeof familyMessage>;
 const position = z.object({
@@ -58,6 +60,18 @@ export function familyCare(sessionOwner: number) {
         "/api/care/messages/" + peer,
         z.literal(true),
         post({ clientId, text }),
+      ),
+    sendImage: (
+      peer: number,
+      clientId: string,
+      imageBase64: string,
+      mimeType: string,
+      caption?: string,
+    ) =>
+      requestData(
+        "/api/care/images/" + peer,
+        z.literal(true),
+        post({ clientId, imageBase64, mimeType, caption: caption || null }),
       ),
     report: (peer: number) =>
       requestData("/api/care/report/" + peer, report, read),
