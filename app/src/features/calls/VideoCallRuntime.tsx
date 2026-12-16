@@ -15,7 +15,8 @@ import { videoApi } from "../../core/api/video";
 import { useAuthStore } from "../../core/auth/useAuthStore";
 import { useColors } from "../../core/theme/useTheme";
 import { openCall, useCall, type Call } from "./store";
-import { VideoSession, rtc, type Display, type Failure } from "./session";
+import { VideoSession, type Display, type Failure } from "./session";
+import { CallVideo } from "./media";
 
 function Incoming({ owner }: { owner: number }) {
   const { data } = useQuery({
@@ -65,8 +66,6 @@ export function CallScreen({ call }: { call: Call }) {
   const [view, setView] = useState<Display>({
     status: call.incomingId ? "videoIncoming" : "videoRinging",
   });
-  const [mic, setMic] = useState(true);
-  const [camera, setCamera] = useState(true);
   const [session, setSession] = useState<VideoSession>();
   const finish = useEffectEvent((reason?: Failure) => {
     useCall.setState({ current: null });
@@ -94,7 +93,8 @@ export function CallScreen({ call }: { call: Call }) {
     };
   }, [call]);
   const incoming = view.status === "videoIncoming";
-  const RTCView = view.local ? rtc().RTCView : null;
+  const camera = view.video?.stream;
+  const mic = view.audio?.stream;
   return (
     <Modal visible onRequestClose={() => session?.stop()}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -110,23 +110,15 @@ export function CallScreen({ call }: { call: Call }) {
               {t(view.status)}
             </Body>
           </View>
-          {RTCView && view.local ? (
+          {view.audio || view.video || view.remote ? (
             <View style={[styles.video, { backgroundColor: colors.border }]}>
-              {view.remote && (
-                <RTCView
-                  streamURL={view.remote}
-                  objectFit="cover"
-                  style={StyleSheet.absoluteFill}
-                />
-              )}
+              {view.remote && <CallVideo stream={view.remote} />}
               {camera && (
-                <RTCView
-                  mirror
-                  streamURL={view.local}
-                  zOrder={1}
-                  objectFit="cover"
+                <View
                   style={view.remote ? styles.tile : StyleSheet.absoluteFill}
-                />
+                >
+                  <CallVideo mirror stream={camera} />
+                </View>
               )}
             </View>
           ) : (
@@ -139,26 +131,35 @@ export function CallScreen({ call }: { call: Call }) {
               onPress={() => void session?.accept()}
             />
           )}
-          {view.local && (
+          {view.audio && view.video && !mic && !camera && (
+            <Body style={{ textAlign: "center" }}>{t("videoReceiveOnly")}</Body>
+          )}
+          {(["audio", "video"] as const).map((kind) => {
+            const issue = view[kind]?.problem;
+            return issue ? (
+              <Body key={kind} accessibilityLiveRegion="polite">
+                {t(issue, {
+                  device: t(kind === "audio" ? "videoMic" : "videoCamera"),
+                })}
+              </Body>
+            ) : null;
+          })}
+          {(view.audio || view.video) && (
             <View style={styles.row}>
               <View style={styles.control}>
                 <Button
                   title={t(mic ? "videoMicOff" : "videoMicOn")}
                   variant="secondary"
-                  onPress={() => {
-                    session?.enable("audio", !mic);
-                    setMic(!mic);
-                  }}
+                  disabled={!view.audio || view.audio.busy}
+                  onPress={() => session?.toggle("audio")}
                 />
               </View>
               <View style={styles.control}>
                 <Button
                   title={t(camera ? "videoCamOff" : "videoCamOn")}
                   variant="secondary"
-                  onPress={() => {
-                    session?.enable("video", !camera);
-                    setCamera(!camera);
-                  }}
+                  disabled={!view.video || view.video.busy}
+                  onPress={() => session?.toggle("video")}
                 />
               </View>
             </View>

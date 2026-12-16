@@ -30,8 +30,8 @@ Tính năng dành cho hai tài khoản có vai trò ELDERLY. Vai trò do hệ th
 
 ## Gọi video giữa hai người bạn
 
-1. Dùng hai bản ứng dụng native đã build lại với WebRTC và cùng kết nối đến một tiến trình Spring Boot. Mở ứng dụng trên cả hai máy. Trong Tin nhắn, A chọn bạn B, chạm biểu tượng camera và xác nhận gọi.
-2. B kiểm tra mã bạn, thử từ chối rồi gọi lại. Khi nhận, cho phép camera và mic trên cả hai máy. Thử tắt và bật lại từng thiết bị, sau đó kết thúc. Thử đưa một máy xuống nền và kiểm tra máy kia thoát cuộc gọi.
+1. Đăng nhập hai tài khoản đã kết bạn, cùng kết nối đến một tiến trình Spring Boot. Dùng bản native có WebRTC hoặc trình duyệt hỗ trợ WebRTC trên HTTPS hay localhost. Khi thử trên một máy, dùng hai trình duyệt và đặt hai cửa sổ cạnh nhau. Trong Tin nhắn, A chọn bạn B, chạm biểu tượng camera và xác nhận gọi.
+2. B kiểm tra mã bạn, thử từ chối rồi gọi lại. Sau khi nhận, chỉ thiết bị đã có quyền và mở được mới tự bật. Khi trình duyệt không hỗ trợ kiểm tra quyền, dùng nút bật thủ công. Thử nhận cuộc gọi với cả hai thiết bị tắt. Bật mic, từ chối quyền camera, kiểm tra mic vẫn hoạt động. Cho phép camera trong cài đặt và bấm Bật camera để thử lại trong cùng cuộc gọi. Nếu webcam đang bận, tắt camera ở cửa sổ kia trước. Thử đưa ứng dụng xuống nền và kiểm tra bên kia thoát cuộc gọi.
 3. Thử lại khi B đang bận, khi B không trả lời trong 45 giây và khi quan hệ bạn bè bị thu hồi. Máy chủ kiểm tra quyền mỗi lượt trao đổi. Không gửi lời mời qua thông báo nền.
 
 Máy chủ chỉ giữ trạng thái và mô tả phiên WebRTC tạm thời trong RAM. Khởi động lại máy chủ sẽ ngắt phiên. Không ghi nội dung cuộc gọi hoặc SDP vào nhật ký. Hai thiết bị kết nối trực tiếp nên có thể thấy địa chỉ IP của nhau. Dùng HTTPS cho API. Biến môi trường VIDEO_STUN_URL mặc định là stun:stun.l.google.com:19302. Bản này chưa hỗ trợ chuyển tiếp qua TURN nên một số mạng di động hoặc mạng có tường lửa có thể không kết nối được.

@@ -5,7 +5,19 @@ export const callsVi = {
   videoConnecting: "Đang kết nối…",
   videoLive: "Đang trò chuyện",
   videoNotice:
-    "Khi hai bên đồng ý, cuộc gọi sẽ dùng camera và mic. Kết nối trực tiếp có thể để lộ địa chỉ IP cho bạn gọi. Rời ứng dụng sẽ kết thúc cuộc gọi.",
+    "Khi nhận cuộc gọi, mic và camera đã được cấp quyền sẽ tự bật. Bạn vẫn có thể nghe và xem khi cả hai đang tắt. Kết nối trực tiếp có thể để lộ địa chỉ IP cho bạn gọi. Rời ứng dụng sẽ kết thúc cuộc gọi.",
+  videoMic: "Mic",
+  videoCamera: "Camera",
+  videoPlay: "Phát âm thanh",
+  videoReceiveOnly:
+    "Mic và camera đang tắt. Bạn vẫn có thể nghe và xem bên kia.",
+  videoDenied:
+    "{{device}} chưa được cấp quyền. Hãy cho phép trong cài đặt rồi bấm bật lại.",
+  videoOccupied:
+    "{{device}} có thể đang được dùng ở nơi khác. Hãy tắt ở đó rồi thử lại.",
+  videoMissing: "Không tìm thấy thiết bị {{device}}. Hãy kết nối rồi thử lại.",
+  videoUnavailable:
+    "{{device}} chưa mở được. Hãy kiểm tra thiết bị và quyền truy cập rồi bật lại.",
   videoAccept: "Nhận cuộc gọi",
   videoReject: "Từ chối",
   videoEnd: "Kết thúc",
@@ -27,7 +39,18 @@ export const callsJa: Record<keyof typeof callsVi, string> = {
   videoConnecting: "接続中…",
   videoLive: "通話中",
   videoNotice:
-    "双方の同意後、カメラとマイクを使います。直接接続するため相手にIPアドレスが伝わる場合があります。アプリを離れると通話が終了します。",
+    "応答後、許可済みのマイクとカメラが自動でオンになります。両方オフでも相手の声や映像を受信できます。直接接続するため相手にIPアドレスが伝わる場合があります。アプリを離れると通話が終了します。",
+  videoMic: "マイク",
+  videoCamera: "カメラ",
+  videoPlay: "音声を再生",
+  videoReceiveOnly: "マイクとカメラはオフです。相手の声や映像は受信できます。",
+  videoDenied:
+    "{{device}}の使用を設定で許可してから、もう一度オンにしてください。",
+  videoOccupied:
+    "{{device}}は使用中の可能性があります。他のアプリでの使用を終了し、再度お試しください。",
+  videoMissing: "{{device}}が見つかりません。接続してから再度お試しください。",
+  videoUnavailable:
+    "{{device}}を使用できません。機器と許可を確認してから再度お試しください。",
   videoAccept: "応答する",
   videoReject: "拒否する",
   videoEnd: "終了する",

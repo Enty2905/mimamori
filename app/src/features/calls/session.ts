@@ -3,14 +3,14 @@ import { ApiError } from "../../core/api/client";
 import { videoApi } from "../../core/api/video";
 import type { Call } from "./store";
 
-export function rtc() {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return require("react-native-webrtc") as typeof import("react-native-webrtc");
-}
+import { emptyStream, peer, release } from "./media";
+import { CallInput, type InputState } from "./inputs";
+export type Kind = "audio" | "video";
 export type Display = {
   status: "videoIncoming" | "videoRinging" | "videoConnecting" | "videoLive";
-  local?: string;
-  remote?: string;
+  audio?: InputState;
+  video?: InputState;
+  remote?: MediaStream;
 };
 export type Failure =
   "videoBusy" | "videoError" | "videoMedia" | "videoEnded" | "videoTimeout";
@@ -21,7 +21,8 @@ export class VideoSession {
   private id?: string;
   private api: ReturnType<typeof videoApi>;
   private pc?: RTCPeerConnection;
-  private local?: MediaStream;
+  private remote?: MediaStream;
+  private inputs: Partial<Record<Kind, CallInput>> = {};
   private stopped = false;
   private accepted = false;
   private connected = false;
@@ -65,8 +66,7 @@ export class VideoSession {
             this.update({ status: "videoConnecting" });
             this.connectBy = Date.now() + 75000;
             this.timer = setTimeout(() => this.stop("videoError"), 75000);
-            // Keep polling for hangups while the OS asks for permissions.
-            void this.media(state.stun).catch(() => this.stop("videoMedia"));
+            this.media(state.stun);
           }
           const pc = this.pc;
           if (!pc) {
@@ -81,7 +81,9 @@ export class VideoSession {
             state.sdp
           ) {
             await pc.setRemoteDescription({ type: "offer", sdp: state.sdp });
-            if (!this.stopped) await this.publish(pc, "ANSWER");
+            if (this.stopped) return;
+            this.prepareInputs(pc);
+            await this.publish(pc, "ANSWER");
           } else if (
             !this.call.incomingId &&
             state.stage === "ANSWER" &&
@@ -114,25 +116,28 @@ export class VideoSession {
       this.stop("videoError");
     }
   };
-  private async media(stun?: string | null) {
-    const { mediaDevices, RTCPeerConnection } = rtc();
-    const local = await mediaDevices.getUserMedia({
-      audio: true,
-      video: { facingMode: "user", width: 640, height: 480, frameRate: 24 },
-    });
-    if (this.stopped) {
-      local.release();
-      return;
+  private prepareInputs(pc: RTCPeerConnection) {
+    // Negotiate both directions even when neither device is available.
+    // The answer must reuse the transceivers associated with the offer.
+    for (const kind of ["audio", "video"] as const) {
+      const transceiver = this.call.incomingId
+        ? pc.getTransceivers().find((t) => t.receiver.track?.kind === kind)
+        : pc.addTransceiver(kind, { direction: "sendrecv" });
+      if (!transceiver) continue;
+      transceiver.direction = "sendrecv";
+      const input = new CallInput(kind, transceiver.sender, this.update);
+      this.inputs[kind] = input;
+      this.update({ [kind]: {} });
+      void input.startIfGranted();
     }
-    this.local = local;
-    if (!local.getVideoTracks().length || !local.getAudioTracks().length)
-      throw Error();
-    const pc = (this.pc = new RTCPeerConnection({
-      iceServers: stun ? [{ urls: stun }] : [],
-    }));
+  }
+  private media(stun?: string | null) {
+    const pc = (this.pc = peer(stun));
+    const remote = (this.remote = emptyStream());
     pc.addEventListener("track", (e) => {
-      if (!this.stopped && e.streams[0])
-        this.update({ remote: e.streams[0].toURL() });
+      if (this.stopped || !e.track) return;
+      remote.addTrack(e.track);
+      this.update({ remote });
     });
     pc.onconnectionstatechange = () => {
       if (this.stopped) return;
@@ -151,8 +156,7 @@ export class VideoSession {
         this.update({ status: "videoConnecting" });
       }
     };
-    local.getTracks().forEach((track) => pc.addTrack(track, local));
-    this.update({ local: local.toURL() });
+    if (!this.call.incomingId) this.prepareInputs(pc);
   }
   private async publish(pc: RTCPeerConnection, action: "OFFER" | "ANSWER") {
     const description =
@@ -171,13 +175,8 @@ export class VideoSession {
     if (!sdp || !this.id) throw Error();
     await this.api.step(this.id, action, sdp);
   }
-  enable(kind: "audio" | "video", enabled: boolean) {
-    this.local
-      ?.getTracks()
-      .filter((track) => track.kind === kind)
-      .forEach((track) => {
-        track.enabled = enabled;
-      });
+  toggle(kind: Kind) {
+    void this.inputs[kind]?.toggle();
   }
   private hangup() {
     if (this.id) void this.api.step(this.id, "END").catch(() => {});
@@ -186,8 +185,10 @@ export class VideoSession {
     if (this.stopped) return;
     this.stopped = true;
     clearTimeout(this.timer);
+    this.inputs.audio?.dispose();
+    this.inputs.video?.dispose();
+    if (this.remote) release(this.remote, false);
     this.pc?.close();
-    this.local?.release();
     if (notify) this.hangup();
   };
   stop = (reason?: Failure) => {

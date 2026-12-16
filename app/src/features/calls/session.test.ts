@@ -1,10 +1,19 @@
 import { VideoSession } from "./session";
 import { videoApi } from "../../core/api/video";
-import { mediaDevices } from "react-native-webrtc";
+import {
+  mediaDevices,
+  permissions,
+  RTCPeerConnection,
+} from "react-native-webrtc";
 
 jest.mock("../../core/api/video", () => ({ videoApi: jest.fn() }));
 jest.mock("react-native-webrtc", () => ({
   mediaDevices: { getUserMedia: jest.fn() },
+  permissions: { query: jest.fn() },
+  MediaStream: class {
+    release = jest.fn();
+  },
+  RTCPeerConnection: jest.fn(),
 }));
 
 const step = jest.fn();
@@ -42,46 +51,123 @@ test("an answer on a different device cannot start capture here", async () => {
   expect(finish).toHaveBeenCalled();
 });
 
-test("partial camera permission releases acquired media and ends call", async () => {
-  step.mockResolvedValue({ stage: "RINGING" });
+type Stream = Awaited<ReturnType<typeof capture>>;
+function stream(kind: string) {
+  const track = {
+    kind,
+    enabled: true,
+    readyState: "live",
+    addEventListener: jest.fn(),
+  };
   const release = jest.fn();
-  capture.mockResolvedValue({
-    release,
-    getVideoTracks: () => [],
-  } as unknown as Awaited<ReturnType<typeof capture>>);
-  const session = new VideoSession(call, jest.fn(), finish);
+  const value = { getTracks: () => [track], release } as unknown as Stream;
+  return { value, track, release };
+}
+function setup() {
+  const senders = ["audio", "video"].map((kind) => ({
+    kind,
+    track: null,
+    replaceTrack: jest.fn(async function (
+      this: { track: unknown },
+      track: unknown,
+    ) {
+      this.track = track;
+    }),
+  }));
+  const pc = {
+    close: jest.fn(),
+    addEventListener: jest.fn(),
+    getTransceivers: () =>
+      senders.map((sender) => ({
+        sender,
+        receiver: { track: { kind: sender.kind } },
+      })),
+    setRemoteDescription: jest.fn(),
+    createAnswer: jest.fn(),
+    setLocalDescription: jest.fn(),
+    iceGatheringState: "complete",
+    localDescription: { sdp: "v=0 test" },
+  };
+  jest
+    .mocked(RTCPeerConnection)
+    .mockImplementation(() => pc as unknown as RTCPeerConnection);
+  step.mockImplementation(async (_id, action) =>
+    action === "POLL"
+      ? { stage: "OFFER", sdp: "v=0 test" }
+      : { stage: "ACCEPTED" },
+  );
+  const update = jest.fn();
+  const session = new VideoSession(call, update, finish);
+  return { session, update, senders };
+}
+test("can answer without permissions and retry just the camera", async () => {
+  const { session, senders, update } = setup();
+  jest.mocked(permissions.query).mockResolvedValue("denied");
+  await session.accept();
   const running = session.start();
   await jest.advanceTimersByTimeAsync(100);
-  step.mockResolvedValue({ stage: "ACCEPTED" });
-  await session.accept();
-  await jest.advanceTimersByTimeAsync(2000);
+  expect(step).toHaveBeenCalledWith("request", "ANSWER", "v=0 test");
+  expect(capture).not.toHaveBeenCalled();
+  capture.mockRejectedValueOnce(
+    Object.assign(Error(), { name: "NotAllowedError" }),
+  );
+  session.toggle("video");
+  await jest.advanceTimersByTimeAsync(1);
+  expect(update).toHaveBeenCalledWith({ video: { problem: "videoDenied" } });
+  const camera = stream("video");
+  capture.mockResolvedValueOnce(camera.value);
+  session.toggle("video");
+  await jest.advanceTimersByTimeAsync(1);
+  expect(senders[1].track).toBe(camera.track);
+  expect(senders[0].track).toBeNull();
+  expect(finish).not.toHaveBeenCalled();
+  session.toggle("video");
+  await jest.advanceTimersByTimeAsync(1);
+  expect(senders[1].track).toBeNull();
+  expect(camera.release).toHaveBeenCalledTimes(1);
+  session.stop();
+  await jest.advanceTimersByTimeAsync(1000);
   await running;
-  expect(release).toHaveBeenCalledTimes(1);
-  expect(step).toHaveBeenCalledWith("request", "END");
-  expect(finish).toHaveBeenCalledWith("videoMedia");
 });
-
+test("busy camera leaves audio sending and releases mic on hangup", async () => {
+  const { session, senders, update } = setup();
+  jest.mocked(permissions.query).mockResolvedValue("granted");
+  const audio = stream("audio");
+  capture
+    .mockResolvedValueOnce(audio.value)
+    .mockRejectedValueOnce(
+      Object.assign(Error(), { name: "NotReadableError" }),
+    );
+  await session.accept();
+  const running = session.start();
+  await jest.advanceTimersByTimeAsync(100);
+  expect(update).toHaveBeenCalledWith({ video: { problem: "videoOccupied" } });
+  expect(senders[0].track).toBe(audio.track);
+  expect(finish).not.toHaveBeenCalled();
+  session.stop();
+  await jest.advanceTimersByTimeAsync(1000);
+  await running;
+  expect(audio.release).toHaveBeenCalledTimes(1);
+});
 test("remote hangup during permission request releases a late stream", async () => {
-  type Stream = Awaited<ReturnType<typeof capture>>;
+  const { session } = setup();
+  jest.mocked(permissions.query).mockResolvedValue("denied");
   let grant!: (stream: Stream) => void;
   capture.mockReturnValue(
     new Promise<Stream>((resolve) => {
       grant = resolve;
     }),
   );
-  step.mockResolvedValue({ stage: "ACCEPTED" });
-  const session = new VideoSession(call, jest.fn(), finish);
   await session.accept();
   const running = session.start();
-  await jest.advanceTimersByTimeAsync(22000);
-  expect(capture).toHaveBeenCalledTimes(1);
-  expect(finish).not.toHaveBeenCalled();
+  await jest.advanceTimersByTimeAsync(100);
+  session.toggle("audio");
   step.mockResolvedValue({ stage: "ENDED" });
   await jest.advanceTimersByTimeAsync(1000);
   await running;
-  const release = jest.fn();
-  grant({ release } as unknown as Stream);
+  const pending = stream("audio");
+  grant(pending.value);
   await jest.advanceTimersByTimeAsync(1);
-  expect(release).toHaveBeenCalledTimes(1);
+  expect(pending.release).toHaveBeenCalledTimes(1);
   expect(finish).toHaveBeenCalledWith("videoEnded");
 });
