@@ -130,6 +130,37 @@ class RemediationIntegrationTest {
         assertEquals("ENDED",videoStep(url+"POLL",mine,"").path("stage").asText());
     }
 
+    @Test
+    void familyVideoCallsWorkBetweenLinkedCaregiverAndElderOnly() throws Exception {
+        var outsider = user(UserRole.CAREGIVER);
+        String outsiderAuth = "Bearer " + jwt.generateToken(outsider.getId(), outsider.getUsername(), "CAREGIVER");
+        String elderAuth = "Bearer " + elderToken;
+        String careAuth = "Bearer " + caregiverToken;
+        String base = "/api/video-calls/";
+
+        mvc.perform(post(base + elder.getId()).header("Authorization", outsiderAuth))
+                .andExpect(status().isForbidden());
+
+        String id = data(mvc.perform(post(base + elder.getId()).header("Authorization", careAuth))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).path("id").asText();
+
+        var incoming = data(mvc.perform(get(base + "incoming").header("Authorization", elderAuth))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertEquals(String.valueOf(caregiver.getId()), incoming.get(0).path("peer").asText());
+        assertEquals(caregiver.getFullName(), incoming.get(0).path("peerName").asText());
+
+        String url = base + id + "/";
+        assertEquals("ACCEPTED", videoStep(url + "ACCEPT", elderAuth, "").path("stage").asText());
+        videoStep(url + "OFFER", careAuth, "v=0 family-offer");
+        assertEquals("v=0 family-offer", videoStep(url + "POLL", elderAuth, "").path("sdp").asText());
+        videoStep(url + "ANSWER", elderAuth, "v=0 family-answer");
+        assertEquals("v=0 family-answer", videoStep(url + "POLL", careAuth, "").path("sdp").asText());
+        videoStep(url + "CONNECTED", careAuth, "");
+        assertEquals("ENDED", videoStep(url + "END", elderAuth, "").path("stage").asText());
+    }
+
     private JsonNode videoStep(String url,String token,String sdp) throws Exception {
         return data(mvc.perform(post(url).header("Authorization",token).contentType(MediaType.APPLICATION_JSON)
             .content(body(Map.of("sdp",sdp)))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

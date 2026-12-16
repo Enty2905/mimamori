@@ -12,9 +12,9 @@ import org.springframework.stereotype.Service;
 public class VideoCallService {
     public enum VideoAction { POLL, ACCEPT, OFFER, ANSWER, CONNECTED, END }
     public enum VideoStage { RINGING, ACCEPTED, OFFER, ANSWER, CONNECTED, ENDED }
-    public record VideoInvite(UUID id, UUID peer) {}
+    public record VideoInvite(UUID id, String peer, String peerName) {}
     public record VideoState(VideoStage stage, String sdp, String stun) {}
-    private record Pair(long caller, UUID source, long receiver, UUID target) {}
+    private record Pair(long caller, String source, long receiver, String target, boolean isFamily, String callerName) {}
 
     private static final VideoState ENDED = new VideoState(VideoStage.ENDED, null, null);
     private static final class Call {
@@ -50,8 +50,34 @@ public class VideoCallService {
             JOIN users u ON u.id=a.owner AND u.role='ELDERLY'
             JOIN users v ON v.id=b.owner AND v.role='ELDERLY'
             WHERE a.owner=? AND p.state='FRIEND'
-            """, (rs,i) -> new Pair(owner, UUID.fromString(rs.getString(1)), rs.getLong(2), target),
+            """, (rs, i) -> new Pair(owner, rs.getString(1), rs.getLong(2), target.toString(), false, null),
             target.toString(), owner).stream().findFirst();
+    }
+
+    private Optional<Pair> family(long owner, long targetId) {
+        if (owner == targetId) return Optional.empty();
+        return db.query("""
+            SELECT u.full_name FROM family_relationships r
+            JOIN users u ON u.id=?
+            WHERE ((r.caregiver_id=? AND r.elderly_id=?) OR (r.elderly_id=? AND r.caregiver_id=?))
+              AND r.status='ACCEPTED'
+            """, (rs, i) -> new Pair(owner, String.valueOf(owner), targetId, String.valueOf(targetId), true, rs.getString(1)),
+            owner, owner, targetId, owner, targetId).stream().findFirst();
+    }
+
+    private Optional<Pair> resolvePair(long owner, String peer) {
+        if (peer != null && peer.matches("[1-9]\\d*")) {
+            try {
+                return family(owner, Long.parseLong(peer));
+            } catch (NumberFormatException ex) {
+                throw new ApiException(400, "Invalid peer");
+            }
+        }
+        try {
+            return friends(owner, UUID.fromString(peer));
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            throw new ApiException(400, "Invalid peer");
+        }
     }
 
     @Scheduled(fixedDelay = 5000)
@@ -60,8 +86,9 @@ public class VideoCallService {
         active.values().removeIf(call -> call.expired(now));
     }
 
-    public VideoInvite invite(long owner, UUID target) {
-        Pair pair = friends(owner, target).orElseThrow(() -> new ApiException(403, "Friendship required"));
+    public VideoInvite invite(long owner, String target) {
+        Pair pair = resolvePair(owner, target)
+            .orElseThrow(() -> new ApiException(403, "Friendship or family link required"));
         synchronized (this) {
             expireCalls();
             if (active.containsKey(owner) || active.containsKey(pair.receiver()))
@@ -69,7 +96,7 @@ public class VideoCallService {
             Call call = new Call(pair);
             active.put(owner, call);
             active.put(pair.receiver(), call);
-            return new VideoInvite(call.id, target);
+            return new VideoInvite(call.id, pair.target(), null);
         }
     }
 
@@ -89,7 +116,10 @@ public class VideoCallService {
     }
 
     private boolean linked(Call call) {
-        return friends(call.pair.caller(), call.pair.target()).filter(call.pair::equals).isPresent();
+        if (call.pair.isFamily()) {
+            return family(call.pair.caller(), call.pair.receiver()).isPresent();
+        }
+        return friends(call.pair.caller(), UUID.fromString(call.pair.target())).filter(call.pair::equals).isPresent();
     }
 
     public List<VideoInvite> incoming(long owner) {
@@ -99,7 +129,7 @@ public class VideoCallService {
         synchronized (this) {
             if (!allowed) close(call);
             if (current(owner) != call || call.stage != VideoStage.RINGING) return List.of();
-            return List.of(new VideoInvite(call.id, call.pair.source()));
+            return List.of(new VideoInvite(call.id, call.pair.source(), call.pair.callerName()));
         }
     }
 

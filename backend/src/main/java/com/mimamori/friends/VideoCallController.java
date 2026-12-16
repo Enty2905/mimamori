@@ -23,7 +23,7 @@ public class VideoCallController {
     }
 
     @PostMapping("/{peer}")
-    public ApiResponse<VideoCallService.VideoInvite> invite(@AuthenticationPrincipal Long owner, @PathVariable UUID peer) {
+    public ApiResponse<VideoCallService.VideoInvite> invite(@AuthenticationPrincipal Long owner, @PathVariable String peer) {
         return ApiResponse.ok(calls.invite(owner, peer));
     }
 
