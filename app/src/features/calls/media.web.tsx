@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Kind } from "./session";
 
+export function isVideoCallSupported(): boolean {
+  return typeof RTCPeerConnection !== "undefined";
+}
+
 export function peer(stun?: string | null) {
   return new RTCPeerConnection({ iceServers: stun ? [{ urls: stun }] : [] });
 }
@@ -85,18 +89,44 @@ export function CallVideo({
       />
       {blocked && !mirror && (
         <button
+          type="button"
+          aria-label={t("videoPlay")}
+          title={t("videoPlay")}
           style={{
             position: "absolute",
-            bottom: 12,
-            left: 12,
-            fontSize: 20,
-            minHeight: 56,
+            bottom: 114,
+            right: 16,
+            width: 48,
+            height: 48,
+            borderRadius: 24,
+            border: "1px solid rgba(255, 255, 255, 0.28)",
+            backgroundColor: "rgba(15, 23, 19, 0.78)",
+            color: "#FFFFFF",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+            zIndex: 5,
           }}
           onClick={() =>
             void video.current?.play().catch(() => setBlocked(true))
           }
         >
-          {t("videoPlay")}
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
         </button>
       )}
     </>

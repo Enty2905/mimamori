@@ -1,8 +1,17 @@
+import { isRunningInExpoGo } from "expo";
 import type { MediaStream } from "react-native-webrtc";
-import { StyleSheet } from "react-native";
+import { NativeModules, StyleSheet } from "react-native";
 import type { Kind } from "./session";
 
+export function isVideoCallSupported(): boolean {
+  if (process.env.JEST_WORKER_ID) return true;
+  return !isRunningInExpoGo() && Boolean(NativeModules?.WebRTCModule);
+}
+
 function native() {
+  if (!isVideoCallSupported()) {
+    throw new Error("WEBRTC_UNAVAILABLE");
+  }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return require("react-native-webrtc") as typeof import("react-native-webrtc");
 }

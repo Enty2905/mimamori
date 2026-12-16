@@ -1,5 +1,10 @@
 import { create } from "zustand";
-export type Call = { owner: number; peer: string; incomingId?: string };
+export type Call = {
+  owner: number;
+  peer: string | number;
+  peerName?: string | null;
+  incomingId?: string;
+};
 export const useCall = create<{ current: Call | null }>(() => ({
   current: null,
 }));

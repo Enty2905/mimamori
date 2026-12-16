@@ -25,10 +25,14 @@ export const callsVi = {
   videoMicOn: "Bật mic",
   videoCamOff: "Tắt camera",
   videoCamOn: "Bật camera",
+  videoRemoteMicOff: "Đối phương đang tắt mic",
+  videoRemoteCamOff: "Đối phương đang tắt camera",
   videoBusy: "Người bạn gọi đang bận. Hãy thử lại sau.",
   videoError: "Không kết nối được. Hãy kiểm tra mạng và thử lại.",
   videoMedia:
     "Cần quyền dùng camera và mic. Hãy kiểm tra cài đặt và dùng bản app mới nhất.",
+  videoUnsupported:
+    "Expo Go trên điện thoại chưa tích hợp module gọi video (WebRTC). Hãy dùng bản Development Build trên điện thoại hoặc mở Web trên máy tính (localhost:8081) để gọi video.",
   videoEnded: "Cuộc gọi đã kết thúc.",
   videoTimeout: "Không có người trả lời.",
 };
@@ -58,9 +62,13 @@ export const callsJa: Record<keyof typeof callsVi, string> = {
   videoMicOn: "マイクをオン",
   videoCamOff: "カメラをオフ",
   videoCamOn: "カメラをオン",
+  videoRemoteMicOff: "相手はマイクをオフにしています",
+  videoRemoteCamOff: "相手はカメラをオフにしています",
   videoBusy: "相手は通話中です。後でもう一度お試しください。",
   videoError: "接続できません。通信環境をご確認ください。",
   videoMedia: "カメラとマイクの許可を確認し、最新版のアプリをご利用ください。",
+  videoUnsupported:
+    "Expo Go ではビデオ通話（WebRTC）を利用できません。開発ビルドまたはパソコンのWeb版（localhost:8081）をご利用ください。",
   videoEnded: "通話が終了しました。",
   videoTimeout: "応答がありません。",
 };

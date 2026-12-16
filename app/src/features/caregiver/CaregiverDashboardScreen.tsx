@@ -11,7 +11,9 @@ import {
     ActivityIndicator,
   RefreshControl,
   Image,
+  Alert,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors as baseColors, shadows } from '../../core/theme/colors';
 import { useSession } from '../../core/auth/useSession';
@@ -22,6 +24,8 @@ import {doseTime} from '../../core/config/time';
 import {Notice,Button} from '../../components/CareUI';
 import {FamilyPanel,Report} from '../family/FamilyPanel';
 import { WeeklyCheckinsCard } from './WeeklyCheckinsCard';
+import { openCall } from '../calls/store';
+import { isVideoCallSupported } from '../calls/media';
 
 interface Props {
   onNavigateTab: (tab: 'dashboard' | 'alerts' | 'family' | 'medication' | 'settings') => void;
@@ -29,6 +33,7 @@ interface Props {
 
 export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => {
   const width = useAppWidth();
+  const { t } = useTranslation();
   const tr=useOriginalLabels();
   const colors=useColors();
   const styles=buildStyles(colors);
@@ -158,6 +163,30 @@ export const CaregiverDashboardScreen: React.FC<Props> = ({ onNavigateTab }) => 
             {tr(statusVisual.label)}
           </Text>
         </View>
+        {user?.id && selectedElderlyId ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t('videoCall')}
+            onPress={() => {
+              if (!isVideoCallSupported()) {
+                Alert.alert(t('videoCall'), t('videoUnsupported'));
+                return;
+              }
+              const name = data?.elderly?.fullName || tr('Người cao tuổi');
+              Alert.alert(`${t('videoCall')} · ${name}`, t('videoNotice'), [
+                { text: t('cancel'), style: 'cancel' },
+                {
+                  text: t('videoCall'),
+                  onPress: () => openCall({ owner: user.id, peer: selectedElderlyId, peerName: name }),
+                },
+              ]);
+            }}
+            style={styles.quickVideoBtn}
+            activeOpacity={0.75}
+          >
+            <MaterialCommunityIcons name="video-outline" size={20} color={colors.primary} />
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {loading ? (
@@ -499,6 +528,15 @@ const buildStyles = (colors: typeof baseColors) => StyleSheet.create({
   statusBadgeText: {
     fontSize: 11,
     fontWeight: '800',
+  },
+  quickVideoBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
   },
   centerBox: {
     paddingVertical: 40,

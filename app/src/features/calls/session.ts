@@ -6,14 +6,34 @@ import type { Call } from "./store";
 import { emptyStream, peer, release } from "./media";
 import { CallInput, type InputState } from "./inputs";
 export type Kind = "audio" | "video";
+export type RemoteMedia = {
+  audio?: boolean;
+  video?: boolean;
+};
 export type Display = {
   status: "videoIncoming" | "videoRinging" | "videoConnecting" | "videoLive";
   audio?: InputState;
   video?: InputState;
   remote?: MediaStream;
+  remoteMedia?: RemoteMedia;
 };
 export type Failure =
-  "videoBusy" | "videoError" | "videoMedia" | "videoEnded" | "videoTimeout";
+  | "videoBusy"
+  | "videoError"
+  | "videoMedia"
+  | "videoUnsupported"
+  | "videoEnded"
+  | "videoTimeout";
+type MediaDataChannel = {
+  readyState: string;
+  send(data: string): void;
+  close?: () => void;
+  addEventListener(type: "open", listener: () => void): void;
+  addEventListener(
+    type: "message",
+    listener: (event: { data: unknown }) => void,
+  ): void;
+};
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -22,7 +42,10 @@ export class VideoSession {
   private api: ReturnType<typeof videoApi>;
   private pc?: RTCPeerConnection;
   private remote?: MediaStream;
+  private channel?: MediaDataChannel;
   private inputs: Partial<Record<Kind, CallInput>> = {};
+  private localMedia: Partial<Record<Kind, boolean>> = {};
+  private remoteMedia: RemoteMedia = {};
   private stopped = false;
   private accepted = false;
   private connected = false;
@@ -100,9 +123,13 @@ export class VideoSession {
         await wait(this.connected ? 2500 : 850);
       }
     } catch (e) {
-      this.stop(
-        e instanceof ApiError && e.status === 409 ? "videoBusy" : "videoError",
-      );
+      if (e instanceof Error && e.message === "WEBRTC_UNAVAILABLE") {
+        this.stop("videoUnsupported");
+      } else {
+        this.stop(
+          e instanceof ApiError && e.status === 409 ? "videoBusy" : "videoError",
+        );
+      }
     }
   };
   accept = async () => {
@@ -116,6 +143,73 @@ export class VideoSession {
       this.stop("videoError");
     }
   };
+  private reportInput = (patch: Partial<Display>) => {
+    for (const kind of ["audio", "video"] as const) {
+      const next = patch[kind];
+      if (next && !next.busy) {
+        this.localMedia[kind] = Boolean(next.stream);
+        this.broadcastMediaState();
+      }
+    }
+    this.update(patch);
+  };
+  private broadcastMediaState() {
+    if (this.stopped || this.channel?.readyState !== "open") return;
+    if (
+      this.localMedia.audio === undefined &&
+      this.localMedia.video === undefined
+    ) {
+      return;
+    }
+    const payload: { type: "media"; audio?: boolean; video?: boolean } = {
+      type: "media",
+    };
+    if (this.localMedia.audio !== undefined)
+      payload.audio = this.localMedia.audio;
+    if (this.localMedia.video !== undefined)
+      payload.video = this.localMedia.video;
+    try {
+      this.channel.send(JSON.stringify(payload));
+    } catch {
+      // Ignore transient data-channel errors during teardown.
+    }
+  }
+  private attachChannel(channel: MediaDataChannel) {
+    this.channel = channel;
+    channel.addEventListener("open", () => {
+      if (!this.stopped) this.broadcastMediaState();
+    });
+    channel.addEventListener("message", (event) => {
+      if (this.stopped || typeof event.data !== "string") return;
+      try {
+        const parsed = JSON.parse(event.data) as {
+          type?: unknown;
+          audio?: unknown;
+          video?: unknown;
+        };
+        if (parsed?.type !== "media") return;
+        const next: RemoteMedia = { ...this.remoteMedia };
+        let changed = false;
+        if (typeof parsed.audio === "boolean" && next.audio !== parsed.audio) {
+          next.audio = parsed.audio;
+          changed = true;
+        }
+        if (typeof parsed.video === "boolean" && next.video !== parsed.video) {
+          next.video = parsed.video;
+          changed = true;
+        }
+        if (changed) {
+          this.remoteMedia = next;
+          this.update({ remoteMedia: next });
+        }
+      } catch {
+        // Ignore malformed control packets.
+      }
+    });
+    if (channel.readyState === "open") {
+      this.broadcastMediaState();
+    }
+  }
   private prepareInputs(pc: RTCPeerConnection) {
     // Negotiate both directions even when neither device is available.
     // The answer must reuse the transceivers associated with the offer.
@@ -125,15 +219,35 @@ export class VideoSession {
         : pc.addTransceiver(kind, { direction: "sendrecv" });
       if (!transceiver) continue;
       transceiver.direction = "sendrecv";
-      const input = new CallInput(kind, transceiver.sender, this.update);
+      const input = new CallInput(kind, transceiver.sender, this.reportInput);
       this.inputs[kind] = input;
       this.update({ [kind]: {} });
-      void input.startIfGranted();
+      void input.startIfGranted().finally(() => {
+        if (!this.stopped && this.localMedia[kind] === undefined) {
+          this.localMedia[kind] = false;
+          this.broadcastMediaState();
+        }
+      });
     }
   }
   private media(stun?: string | null) {
     const pc = (this.pc = peer(stun));
     const remote = (this.remote = emptyStream());
+    if (!this.call.incomingId) {
+      if (
+        typeof (pc as unknown as { createDataChannel?: unknown })
+          .createDataChannel === "function"
+      ) {
+        this.attachChannel(
+          pc.createDataChannel("media-state") as unknown as MediaDataChannel,
+        );
+      }
+    } else {
+      pc.addEventListener("datachannel", (event) => {
+        const ch = (event as unknown as { channel?: MediaDataChannel }).channel;
+        if (!this.stopped && ch) this.attachChannel(ch);
+      });
+    }
     pc.addEventListener("track", (e) => {
       if (this.stopped || !e.track) return;
       remote.addTrack(e.track);
@@ -187,6 +301,12 @@ export class VideoSession {
     clearTimeout(this.timer);
     this.inputs.audio?.dispose();
     this.inputs.video?.dispose();
+    try {
+      this.channel?.close?.();
+    } catch {
+      // Ignore already-closed channel errors.
+    }
+    this.channel = undefined;
     if (this.remote) release(this.remote, false);
     this.pc?.close();
     if (notify) this.hangup();
