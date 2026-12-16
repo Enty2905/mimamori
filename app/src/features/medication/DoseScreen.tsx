@@ -9,7 +9,7 @@ import { cachedDoses } from "../../core/storage/medicationStore";
 import { Protected } from "../../core/auth/RoleGuard";
 import {
   Screen,
-  Heading,
+  BackHeader,
   Loading,
   Notice,
   Button,
@@ -41,7 +41,10 @@ function DoseContent() {
   });
   return (
     <Screen>
-      <Heading>{t("medication")}</Heading>
+      <BackHeader
+        title={t("medication")}
+        onBack={() => router.replace("/medication")}
+      />
       {!Number.isSafeInteger(id) || id <= 0 ? (
         <Notice tone="danger" text={t("doseNotFound")} />
       ) : query.isPending ? (
@@ -62,11 +65,6 @@ function DoseContent() {
           <DoseCard dose={query.data.dose} />
         </>
       )}
-      <Button
-        title={t("back")}
-        variant="secondary"
-        onPress={() => router.replace("/medication")}
-      />
     </Screen>
   );
 }

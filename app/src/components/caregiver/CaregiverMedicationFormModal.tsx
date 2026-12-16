@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,6 +18,8 @@ import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { colors as lightColors, shadows } from '../../core/theme/colors';
 import { useCaregiverTheme } from '../../core/theme/useTheme';
 import { apiClient } from '../../core/api/client';
+import { careApi } from '../../core/api/careApi';
+import { pickImageFromSource } from '../../core/utils/imagePickerHelper';
 import {
   MedicationDto,
   addDaysToIsoDate,
@@ -78,6 +81,8 @@ export const CaregiverMedicationFormModal: React.FC<CaregiverMedicationFormModal
   const [startDate, setStartDate] = useState(() => formatDateKey(new Date()));
   const [endDate, setEndDate] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanPreviewUri, setScanPreviewUri] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -101,7 +106,37 @@ export const CaregiverMedicationFormModal: React.FC<CaregiverMedicationFormModal
       setEndDate(null);
     }
     setCustomTimeInput('');
+    setScanPreviewUri(null);
   }, [visible, editingMedication]);
+
+  const handleScanMedication = async (source: 'camera' | 'library') => {
+    if (scanning || saving) return;
+    try {
+      const picked = await pickImageFromSource(source);
+      if (!picked) return;
+      setScanPreviewUri(picked.uri);
+      setScanning(true);
+      const scanned = await careApi.scanMedicationImage({
+        imageBase64: picked.base64,
+        mimeType: picked.mimeType,
+      });
+      if (scanned.name) setName(scanned.name);
+      if (scanned.dosage) setDosage(scanned.dosage);
+      if (scanned.times.length > 0) setSelectedTimes(scanned.times);
+      const combinedNotes = [scanned.instructions, scanned.notes].filter(
+        (v) => v && v.trim().length > 0,
+      );
+      if (combinedNotes.length > 0) setInstructions(combinedNotes.join(' • '));
+      Alert.alert('Đã quét ảnh thuốc', 'Đã tự điền thông tin từ ảnh, bạn vui lòng kiểm tra lại trước khi lưu.');
+    } catch (err: any) {
+      Alert.alert(
+        'Quét ảnh thuốc',
+        err?.message || 'Chưa đọc được rõ thông tin từ ảnh thuốc. Vui lòng chụp rõ hơn hoặc nhập thủ công.',
+      );
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const toggleTime = (time: string) => {
     setSelectedTimes((prev) => {
@@ -194,6 +229,15 @@ export const CaregiverMedicationFormModal: React.FC<CaregiverMedicationFormModal
         <Pressable style={styles.backdropPress} onPress={() => !saving && onClose()}>
           <Pressable style={styles.card} onPress={() => {}}>
             <View style={styles.header}>
+              <TouchableOpacity
+                style={styles.closeBtn}
+                onPress={onClose}
+                disabled={saving}
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại"
+              >
+                <Feather name="arrow-left" size={19} color={colors.textPrimary} />
+              </TouchableOpacity>
               <View style={styles.headerTitleCol}>
                 <Text style={[styles.title, { fontSize: fs(17.5) }]}>
                   {editingMedication ? 'Chỉnh sửa đơn thuốc' : 'Thêm thuốc mới'}
@@ -202,15 +246,6 @@ export const CaregiverMedicationFormModal: React.FC<CaregiverMedicationFormModal
                   {elderlyName ? `Áp dụng cho: ${elderlyName}` : 'Thiết lập lịch nhắc uống thuốc'}
                 </Text>
               </View>
-              <TouchableOpacity
-                style={styles.closeBtn}
-                onPress={onClose}
-                disabled={saving}
-                accessibilityRole="button"
-                accessibilityLabel="Đóng biểu mẫu thuốc"
-              >
-                <Feather name="x" size={18} color={colors.textSecondary} />
-              </TouchableOpacity>
             </View>
 
             <ScrollView
@@ -218,6 +253,48 @@ export const CaregiverMedicationFormModal: React.FC<CaregiverMedicationFormModal
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={styles.formScrollContent}
             >
+              <View style={styles.scanCard}>
+                <View style={styles.scanTopRow}>
+                  <MaterialCommunityIcons name="line-scan" size={20} color={colors.primary} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.scanTitle, { fontSize: fs(13.5) }]}>
+                      Quét ảnh hộp thuốc tự điền (AI)
+                    </Text>
+                    <Text style={[styles.scanSub, { fontSize: fs(11.5) }]}>
+                      Tự đọc tên thuốc, liều dùng và giờ uống từ ảnh
+                    </Text>
+                  </View>
+                  {scanPreviewUri && (
+                    <Image source={{ uri: scanPreviewUri }} style={styles.scanThumb} />
+                  )}
+                </View>
+                <View style={styles.scanBtnRow}>
+                  <TouchableOpacity
+                    style={[styles.scanBtn, styles.scanBtnPrimary]}
+                    onPress={() => void handleScanMedication('camera')}
+                    disabled={scanning || saving}
+                  >
+                    {scanning ? (
+                      <ActivityIndicator size="small" color={colors.textInverse} />
+                    ) : (
+                      <Feather name="camera" size={14} color={colors.textInverse} />
+                    )}
+                    <Text style={[styles.scanBtnPrimaryText, { fontSize: fs(12.5) }]}>
+                      {scanning ? 'Đang quét...' : 'Chụp ảnh'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.scanBtn, styles.scanBtnSecondary]}
+                    onPress={() => void handleScanMedication('library')}
+                    disabled={scanning || saving}
+                  >
+                    <Feather name="image" size={14} color={colors.primary} />
+                    <Text style={[styles.scanBtnSecondaryText, { fontSize: fs(12.5) }]}>
+                      Chọn ảnh
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
               <Text style={[styles.label, { fontSize: fs(13) }]}>Tên thuốc *</Text>
               <View style={styles.inputRow}>
                 <MaterialCommunityIcons name="pill" size={17} color={colors.primary} />
@@ -366,21 +443,14 @@ export const CaregiverMedicationFormModal: React.FC<CaregiverMedicationFormModal
 
             <View style={styles.footerRow}>
               <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={onClose}
-                disabled={saving}
-              >
-                <Text style={[styles.cancelBtnText, { fontSize: fs(14) }]}>Hủy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.saveBtn, saving && styles.saveBtnDisabled]}
+                style={[styles.saveBtn, { flex: 1 }, saving && styles.saveBtnDisabled]}
                 onPress={handleSave}
                 disabled={saving}
               >
                 {saving ? (
                   <ActivityIndicator size="small" color={colors.textInverse} />
                 ) : (
-                  <Text style={[styles.saveBtnText, { fontSize: fs(14) }]}>
+                  <Text style={[styles.saveBtnText, { fontSize: fs(14.5) }]}>
                     {editingMedication ? 'Lưu thay đổi' : 'Thêm vào đơn thuốc'}
                   </Text>
                 )}
@@ -445,6 +515,62 @@ const createStyles = (colors: typeof lightColors, isDark: boolean) => StyleSheet
   },
   formScrollContent: {
     paddingBottom: 10,
+  },
+  scanCard: {
+    backgroundColor: colors.primaryLight,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 4,
+  },
+  scanTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  scanTitle: {
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  scanSub: {
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  scanThumb: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+  },
+  scanBtnRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  scanBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  scanBtnPrimary: {
+    backgroundColor: colors.primary,
+  },
+  scanBtnPrimaryText: {
+    fontWeight: '700',
+    color: colors.textInverse,
+  },
+  scanBtnSecondary: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  scanBtnSecondaryText: {
+    fontWeight: '700',
+    color: colors.primary,
   },
   label: {
     fontWeight: '700',

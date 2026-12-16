@@ -20,6 +20,14 @@ export const medicationSchema = z.object({
   schedules: z.array(z.object({ id: z.number(), reminderTime: z.string() })),
 });
 export type Medication = z.infer<typeof medicationSchema>;
+export const medicationScanSchema = z.object({
+  name: z.string().default(""),
+  dosage: z.string().default(""),
+  times: z.array(z.string()).default([]),
+  instructions: z.string().default(""),
+  notes: z.string().default(""),
+});
+export type MedicationScanResult = z.infer<typeof medicationScanSchema>;
 export const overviewSchema = z
   .object({
     elderly: userSchema.nullish(),
@@ -86,6 +94,11 @@ export const careApi = {
     ),
   stopMedication: (id: number) =>
     requestData(`/api/medications/${id}`, z.null(), { method: "DELETE" }),
+  scanMedicationImage: (payload: { imageBase64: string; mimeType: string }) =>
+    requestData("/api/medications/scan", medicationScanSchema, {
+      ...post(payload),
+      timeoutMs: 45_000,
+    }),
   family: () => requestData("/api/family/members", z.array(familySchema)),
   link: (elderlyUsername: string) =>
     requestData("/api/family/link", familySchema, post({ elderlyUsername })),
