@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import Storage from 'expo-sqlite/kv-store';
+import Storage from '../storage/kvStore';
 import {colors, darkColors} from './colors';
 import {useAccessibilityStore} from '../accessibility/useAccessibilityStore';
 import {useAuthStore} from '../auth/useAuthStore';

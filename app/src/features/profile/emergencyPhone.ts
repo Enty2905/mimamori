@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '../../core/storage/secureKeyStore';
 
 export function emergencyPhone(value?: string | null) {
   const normalized = value?.normalize('NFKC').trim().replace(/[\s().-]/g, '') ?? '';

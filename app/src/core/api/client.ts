@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { fetch } from "expo/fetch";
 import { z } from "zod";
 import { sessionTokens, SessionBundle } from "../storage/sessionTokens";
@@ -57,7 +58,23 @@ export function configuredBaseUrl(configured: string | undefined, development: b
   return value;
 }
 function baseUrl() {
-  return configuredBaseUrl(process.env.EXPO_PUBLIC_API_URL, __DEV__, process.env.EXPO_PUBLIC_LOCAL_PREVIEW === 'true');
+  const resolved = configuredBaseUrl(
+    process.env.EXPO_PUBLIC_API_URL,
+    __DEV__,
+    process.env.EXPO_PUBLIC_LOCAL_PREVIEW === 'true',
+  );
+  if (Platform.OS === "web" && typeof window !== "undefined" && window.location?.hostname) {
+    try {
+      const target = new URL(resolved);
+      if (target.protocol === "http:") {
+        target.hostname = window.location.hostname;
+        return target.toString().replace(/\/$/, "");
+      }
+    } catch {
+      return resolved;
+    }
+  }
+  return resolved;
 }
 async function wire(
   endpoint: string,

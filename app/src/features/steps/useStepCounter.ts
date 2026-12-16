@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AppState, Platform } from "react-native";
 import { isRunningInExpoGo, requireOptionalNativeModule } from "expo";
 import { useTranslation } from "react-i18next";
-import Storage from "expo-sqlite/kv-store";
+import Storage from "../../core/storage/kvStore";
 import { create } from "zustand";
 import { useAuthStore } from "../../core/auth/useAuthStore";
 
@@ -120,6 +120,10 @@ export function StepRuntime() {
       busy = true;
       let delay = 0;
       try {
+        if (Platform.OS === "web") {
+          update({ status: "stepsUnavailable" });
+          return;
+        }
         if (android && !native) {
           update({
             status: isRunningInExpoGo() ? "stepsExpoGo" : "stepsUnavailable",

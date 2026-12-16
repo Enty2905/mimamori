@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import Storage from 'expo-sqlite/kv-store';
+import Storage from '../storage/kvStore';
 import { Platform } from 'react-native';
 
 export type FontSizeLevel = 'small' | 'standard' | 'large' | 'xlarge';

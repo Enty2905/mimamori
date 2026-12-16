@@ -7,7 +7,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "mimamori",
   version: "0.1.0",
   orientation: "portrait",
-  platforms: ["android", "ios"],
+  platforms: ["android", "ios", "web"],
   scheme: "mimamori",
   userInterfaceStyle: "light",
   icon: "./assets/images/icon.png",
@@ -108,6 +108,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
   ],
+  web: {
+    bundler: "metro",
+    favicon: "./assets/images/mimamori-leaf-icon.png",
+  },
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

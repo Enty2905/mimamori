@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import {getNativeNotifications} from "./nativeNotifications";
 import * as Crypto from "expo-crypto";
-import Storage from "expo-sqlite/kv-store";
+import Storage from "../storage/kvStore";
 import { Platform } from "react-native";
 import { getNativePush } from "./nativePush";
 import { careApi } from "../api/careApi";
