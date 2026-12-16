@@ -1,6 +1,9 @@
 package com.mimamori.medication.controller;
 
+import com.mimamori.common.ApiException;
 import com.mimamori.common.ApiResponse;
+import com.mimamori.common.ChatImageHelper;
+import com.mimamori.common.DeepSeekService;
 import com.mimamori.medication.dto.ConfirmMedicationRequest;
 import com.mimamori.medication.dto.CreateMedicationRequest;
 import com.mimamori.medication.dto.MedicationDto;
@@ -9,6 +12,8 @@ import com.mimamori.medication.service.MedicationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,9 +25,34 @@ import java.util.List;
 public class MedicationController {
 
     private final MedicationService medicationService;
+    private DeepSeekService deepSeekService;
 
     public MedicationController(MedicationService medicationService) {
         this.medicationService = medicationService;
+    }
+
+    @Autowired(required = false)
+    public void setDeepSeekService(DeepSeekService deepSeekService) {
+        this.deepSeekService = deepSeekService;
+    }
+
+    public record ScanMedicationRequest(@NotBlank String imageBase64, String mimeType) {}
+
+    @PostMapping("/scan")
+    @Operation(summary = "Scan medication box or prescription image to prefill form fields")
+    public ApiResponse<DeepSeekService.MedicationScanResult> scanMedication(
+            @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody ScanMedicationRequest request) {
+        var validated = ChatImageHelper.validateAndNormalizeImage(
+                request.imageBase64(), request.mimeType(), "Vui lòng chọn hoặc chụp ảnh hộp thuốc để quét.");
+        if (deepSeekService == null || !deepSeekService.isEnabled()) {
+            throw new ApiException(503, "Chức năng quét ảnh thuốc bằng AI hiện chưa được bật.");
+        }
+        var scanned = deepSeekService.extractMedicationFromImage(validated.cleanBase64(), validated.mimeType());
+        if (scanned == null) {
+            throw new ApiException(503, "Chưa đọc rõ thông tin thuốc từ ảnh này. Vui lòng chụp rõ nét hơn hoặc nhập thủ công.");
+        }
+        return ApiResponse.ok(scanned);
     }
 
     @PostMapping

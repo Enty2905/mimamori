@@ -17,6 +17,7 @@ public class InboxController {
 
     public record FriendText(@NotNull UUID clientId, @NotBlank @Size(max=1000) String text) {}
     public record FriendVoice(@NotNull UUID clientId, @NotBlank @Size(max=1000000) String audio) {}
+    public record FriendImage(@NotNull UUID clientId, @NotBlank String imageBase64, String mimeType, @Size(max=1000) String caption) {}
 
     @GetMapping
     public ApiResponse<List<InboxService.Contact>> inbox(@AuthenticationPrincipal Long owner) {
@@ -40,6 +41,13 @@ public class InboxController {
     public ApiResponse<Boolean> voice(@AuthenticationPrincipal Long owner, @PathVariable UUID handle,
                                       @Valid @RequestBody FriendVoice message) {
         inbox.send(owner,handle,message.clientId(),null,message.audio());
+        return ApiResponse.ok(true);
+    }
+
+    @PostMapping("/friends/{handle}/image")
+    public ApiResponse<Boolean> image(@AuthenticationPrincipal Long owner, @PathVariable UUID handle,
+                                      @Valid @RequestBody FriendImage message) {
+        inbox.sendImage(owner,handle,message.clientId(),message.imageBase64(),message.mimeType(),message.caption());
         return ApiResponse.ok(true);
     }
 

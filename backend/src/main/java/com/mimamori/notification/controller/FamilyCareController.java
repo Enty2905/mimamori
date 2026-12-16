@@ -17,6 +17,7 @@ public class FamilyCareController {
 
     public record Voice(@NotNull UUID clientId,@NotBlank @Size(max=1000000) String audio) {}
     public record ChatText(@NotNull UUID clientId,@NotBlank @Size(max=1000) String text) {}
+    public record ChatImage(@NotNull UUID clientId,@NotBlank String imageBase64,String mimeType,@Size(max=1000) String caption) {}
     public record Point(@NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
                         @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude) {}
 
@@ -49,6 +50,12 @@ public class FamilyCareController {
     @PostMapping("/messages/{peer}")
     public ApiResponse<Boolean> sendText(@AuthenticationPrincipal Long owner,@PathVariable long peer,@Valid @RequestBody ChatText body) {
         care.sendText(owner,peer,body.clientId(),body.text());
+        return ApiResponse.ok(true);
+    }
+
+    @PostMapping("/images/{peer}")
+    public ApiResponse<Boolean> sendImage(@AuthenticationPrincipal Long owner,@PathVariable long peer,@Valid @RequestBody ChatImage body) {
+        care.sendImage(owner,peer,body.clientId(),body.imageBase64(),body.mimeType(),body.caption());
         return ApiResponse.ok(true);
     }
 

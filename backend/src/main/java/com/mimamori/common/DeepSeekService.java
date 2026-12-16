@@ -13,15 +13,25 @@ import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Service
 public class DeepSeekService {
 
     private static final Logger log = LoggerFactory.getLogger(DeepSeekService.class);
     private static final int MAX_HISTORY_MESSAGES = 6;
+    private static final Pattern TIME_PATTERN = Pattern.compile("^([01]?\\d|2[0-3]):[0-5]\\d$");
+
+    public record MedicationScanResult(
+            String name,
+            String dosage,
+            List<String> times,
+            String instructions,
+            String notes) {}
 
     private final RestClient restClient;
     private final boolean enabled;
@@ -111,6 +121,54 @@ public class DeepSeekService {
 
         String messagePayload = buildMessageWithHistory(userQuestion, history);
         return cleanMarkdown(callDeepSeekEndpoint("/chat-vision", messagePayload, systemPrompt, imageBase64, mimeType));
+    }
+
+    public MedicationScanResult extractMedicationFromImage(String imageBase64, String mimeType) {
+        if (!enabled || imageBase64 == null || imageBase64.isBlank()) {
+            return null;
+        }
+        String systemPrompt = "Bạn là trợ lý OCR đọc nhãn hộp thuốc / đơn thuốc tiếng Việt hoặc tiếng Anh.\n"
+                + "CHỈ trích xuất thông tin nhìn thấy rõ trên ảnh. Tuyệt đối KHÔNG đoán hoặc bịa.\n"
+                + "Trả về DUY NHẤT một JSON object hợp lệ (không bọc markdown, không giải thích thêm) theo mẫu:\n"
+                + "{\"name\":\"tên thuốc\",\"dosage\":\"liều dùng mỗi lần ví dụ 1 viên\",\"times\":[\"08:00\",\"20:00\"],\"instructions\":\"cách dùng ví dụ Sau ăn 15 phút\",\"notes\":\"lưu ý ngắn nếu thấy\"}.\n"
+                + "Nếu trường nào không nhìn thấy rõ trên ảnh hãy để chuỗi rỗng \"\" (hoặc mảng rỗng [] cho times). Giờ trong times phải ở định dạng HH:mm 24h (ví dụ 08:00, 12:00, 20:00).";
+        String raw = callDeepSeekEndpoint(
+                "/chat-vision",
+                "Đọc thông tin hộp thuốc hoặc đơn thuốc trong ảnh này và trả về đúng JSON.",
+                systemPrompt,
+                imageBase64,
+                mimeType);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        int start = raw.indexOf('{');
+        int end = raw.lastIndexOf('}');
+        if (start < 0 || end <= start) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(raw.substring(start, end + 1));
+            String name = node.path("name").asText("").trim();
+            String dosage = node.path("dosage").asText("").trim();
+            String instructions = node.path("instructions").asText("").trim();
+            String notes = node.path("notes").asText("").trim();
+            List<String> times = new ArrayList<>();
+            if (node.path("times").isArray()) {
+                for (JsonNode t : node.path("times")) {
+                    String val = t.asText("").trim();
+                    if (TIME_PATTERN.matcher(val).matches()) {
+                        String normalized = val.length() == 4 ? "0" + val : val;
+                        if (!times.contains(normalized) && times.size() < 8) {
+                            times.add(normalized);
+                        }
+                    }
+                }
+            }
+            return new MedicationScanResult(name, dosage, List.copyOf(times), instructions, notes);
+        } catch (Exception e) {
+            log.warn("Failed to parse medication scan JSON: {}", e.getMessage());
+            return null;
+        }
     }
 
     private static String cleanMarkdown(String raw) {
